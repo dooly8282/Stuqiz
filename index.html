@@ -619,9 +619,11 @@ function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).fi
   <div class="promptbox">${esc(PROMPTS[promptKind])}</div>
   <button class="dark bigbtn" style="margin-top:12px" onclick="copyPrompt()">프롬프트 복사</button>
   <div class="mut" style="margin-top:12px;line-height:1.7"><b>활용 예시</b><br>
-  1. 프롬프트를 복사해 ChatGPT·Gemini 같은 AI에 붙여넣고, 내 자료(PDF·강의안·정리 파일)를 첨부해요.<br>
-  2. [과목명]을 내 과목으로, N을 원하는 문제 수로 바꿔요. 예: [성인간호학] 5지선다 문제 30개<br>
-  3. AI가 준 JSON을 복사해 아래 '문제 JSON 붙여넣기' 칸에 붙여넣고 세트 이름·과목을 적어 '세트로 넣기'를 눌러요.</div></div>
+  간호학과 학생이 시험 공부할 때 이렇게 써요.<br>
+  1. 프롬프트를 복사해 Gemini에 붙여넣고, 내가 정리한 성인간호학 정리본 PDF를 첨부해요. 별표·형광펜 표시한 부분이 우선 출제돼요.<br>
+  2. [과목명]을 [성인간호학]으로, N을 30으로 바꿔 "성인간호학 5지선다 문제 30개 만들어줘"라고 보내요. 사례형이 필요하면 위에서 '사례 세트'를 골라 같은 방식으로 해요.<br>
+  3. Gemini가 준 JSON을 복사해 아래 '문제 JSON 붙여넣기' 칸에 붙여넣고, 세트 이름에 '성인-주요개념', 과목에 '성인간호학'을 적어 '세트로 넣기'를 눌러요.<br>
+  4. 문제 세트 탭에서 바로 풀고, 틀린 문제는 오답노트에 자동으로 모여요.</div></div>
  <div class="card"><b>2. 받은 문제 넣기</b>
   <label class="fl">세트 이름</label><input type="text" id="add-name" placeholder="예: 성인-주요개념">
   <label class="fl">과목</label>
