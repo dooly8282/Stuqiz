@@ -211,7 +211,7 @@ function countUp(){document.querySelectorAll('[data-count]').forEach(el=>{const 
 function render(){renderNav();const m=$('main');
  m.innerHTML=`<div class="view on ${tabSlide?'tabslide':''} ${tabDir<0?'fromL':''}">${{sets:vSets,concept:vConcept,deck:vDeck,retry:vRetry,add:vAdd}[tab]()}</div>`;
  tabSlide=false;countUp();positionUnderline()}
-function head(eyebrow,title){return `<div class="eyebrow">${eyebrow}</div><h1>${title}</h1><div class="rule"></div>`}
+function head(eyebrow,title){return `${eyebrow?`<div class="eyebrow">${eyebrow}</div>`:''}<h1>${title}</h1><div class="rule"></div>`}
 function setStats(s){const p=prog[s.id]||{};const ans=p.answers||{};let done=0,ok=0,wrong=0;
  s.questions.forEach((q,i)=>{const a=ans[i];if(a==null)return;done++;const key=q.answers||[q.answer];
   if(a!=='dunno'&&sameAns(a,key))ok++;else wrong++});
@@ -224,7 +224,7 @@ function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.ar
  const subs=['전체',...subjects.filter(x=>live.some(s=>s.subject===x))];
  if(!subs.includes(subjFilter))subjFilter='전체';
  const shown=live.filter(s=>subjFilter==='전체'||s.subject===subjFilter);
- let h=head('간호 기말 대비','공부 퀴즈');
+ let h=head('','공부 퀴즈');
  h+=`<div class="stats">
   <div class="stat"><b data-count="${tot}">0</b><span>전체 문제</span></div>
   <div class="stat"><b data-count="${done}">0</b><span>푼 문제</span></div>
