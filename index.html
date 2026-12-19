@@ -300,6 +300,30 @@ function importPendingShared(announce){if(!pendingShared)return false;
  sets.push(s);if(s.subject&&!subjects.includes(s.subject))subjects.push(s.subject);
  persist();if(announce)toast(`'${s.name}' 세트 ${s.questions.length}문제가 등록됐어요`);
  return true}
+let pendingSharedDeck=null;
+async function shareDeck(id){const d=decks.find(x=>x.id===id);if(!d)return;
+ const payload=JSON.stringify({n:d.name,c:d.cards.map(c=>({front:c.front,back:c.back,extra:c.extra||''}))});
+ const bytes=new TextEncoder().encode(payload);let frag;
+ try{frag='g.'+b64url(await gzipBytes(bytes))}catch(e){frag='p.'+b64url(bytes)}
+ const url=location.origin+location.pathname+'#d='+frag;
+ try{await navigator.clipboard.writeText(url);toast('공유 링크가 복사됐어요'+(url.length>30000?' (링크가 길어요)':''))}
+ catch(e){const ta=document.createElement('textarea');ta.value=url;document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand('copy')}catch(_){}
+  ta.remove();if(ok)toast('공유 링크가 복사됐어요');else prompt('아래 공유 링크를 복사하세요',url)}}
+async function parseSharedDeck(){const m=location.hash.match(/#d=([gp])\.([A-Za-z0-9\-_]+)/);if(!m)return null;
+ try{let bytes=unb64url(m[2]);if(m[1]==='g')bytes=await gunzipBytes(bytes);
+  const d=JSON.parse(new TextDecoder().decode(bytes));
+  if(!d||!Array.isArray(d.c)||!d.c.length)return null;
+  return {name:String(d.n||'공유 덱'),cards:d.c,sharedKey:shareKeyOf(m[2])};
+ }catch(e){return null}}
+function importPendingSharedDeck(announce){if(!pendingSharedDeck)return false;
+ if(decks.some(x=>x.sharedKey===pendingSharedDeck.sharedKey))return false;
+ const cards=pendingSharedDeck.cards.filter(c=>c&&c.front).map(c=>({id:uid(),front:String(c.front),back:String(c.back||''),extra:String(c.extra||''),due:0,seen:false,step:0,good:30,easy:60}));
+ if(!cards.length)return false;
+ const d={id:uid(),name:pendingSharedDeck.name,cards,sharedKey:pendingSharedDeck.sharedKey};
+ decks.push(d);persist();
+ if(announce)toast(`'${d.name}' 덱 ${cards.length}장이 등록됐어요`);
+ return true}
 let sheet={};
 function openSheet(id,fresh){const s=sets.find(x=>x.id===id);const p=prog[id]||{};
  sheet={id,mode:'practice',shuffle:false,wrongOnly:false,count:0,fresh:!!fresh};
@@ -668,7 +692,7 @@ function vDeck(){if(studyDeck)return vStudy();
   <span style="color:var(--red)">학습 ${c.learn}</span>
   <span style="color:var(--green)">복습 ${c.rev}</span><span class="mut">전체 ${c.total}</span></div>
   <button class="dark bigbtn" style="margin-top:10px" onclick="openDeck('${d.id}')">공부하기</button>
-  <div style="text-align:right"><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div>`}).join('');
+  <div style="text-align:right"><button class="small" onclick="shareDeck('${d.id}')">공유</button> <button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div>`}).join('');
  return h}
 function createDeck(){const name=$('deck-name').value.trim();if(!name){toast('덱 이름을 적어주세요');return}
  decks.push({id:uid(),name,cards:[]});persist();render();toast(name+' 덱이 만들어졌어요')}
@@ -701,7 +725,7 @@ function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;r
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
  <input type="text" id="card-q" placeholder="카드 검색" oninput="filterCards(this.value)"></div>
  <div id="cardlist">${d.cards.map(cardRow).join('')||'<div class="card mut">카드가 없어요.</div>'}</div>
- <div class="btnrow"><button onclick="resetDeck('${d.id}')">진도 초기화</button>
+ <div class="btnrow"><button onclick="shareDeck('${d.id}')">공유 링크 복사</button><button onclick="resetDeck('${d.id}')">진도 초기화</button>
  <button class="redsoft" onclick="deleteDeck('${d.id}')">덱 삭제</button></div>`}
 function cardRow(c){return `<div class="card cardrow" data-text="${esc((c.front+' '+c.back).toLowerCase())}" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
  <div style="flex:1"><b>${esc(c.front)}</b><div class="mut">${esc(c.back)}</div></div>
@@ -783,6 +807,7 @@ async function initFirebase(){if(!configReady){renderAuth();return}authBusy=true
    currentUser=user;authBusy=false;
    if(user){await loadCloudState(user)}else{applyState({});}
    if(importPendingShared(true)&&user)pendingShared=null;
+   if(importPendingSharedDeck(true)&&user)pendingSharedDeck=null;
    renderAuth();render();
   });
  }catch(e){authBusy=false;renderAuth();toast('로그인 연결에 실패했어요')}}
@@ -805,7 +830,7 @@ async function googleLogin(){if(!fbAuth){toast('로그인 준비 중이에요');
   else toast('로그인에 실패했어요')}}
 async function googleLogout(){if(!fbAuth)return;await saveCloudNow();await window._fb.signOut(fbAuth);toast('로그아웃했어요')}
 window.addEventListener('beforeunload',()=>{if(currentUser)saveCloudNow()});
-(async()=>{pendingShared=await parseShared();if(pendingShared&&importPendingShared(true))render()})();
+(async()=>{pendingShared=await parseShared();pendingSharedDeck=await parseSharedDeck();let ch=false;if(pendingShared&&importPendingShared(true))ch=true;if(pendingSharedDeck&&importPendingSharedDeck(true)){ch=true;tab='deck'}if(ch)render()})();
 initFirebase();
 render();
 </script></body></html>
