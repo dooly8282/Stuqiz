@@ -202,18 +202,72 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const bold=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let toastT;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2400)}
+/* onclick 문자열 인자로 안전하게 넘기기 (과목명 등에 따옴표가 있어도 깨지지 않음) */
+const arg=s=>`decodeURIComponent('${encodeURIComponent(String(s??''))}')`;
+/* AI가 코드펜스나 설명을 붙여 줘도 JSON 부분만 뽑아 읽기 */
+function parseJsonLoose(text){let t=String(text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+ try{return JSON.parse(t)}catch(e){const a=t.search(/[\[{]/);if(a<0)throw e;
+  const close=t[a]==='['?']':'}';const b=t.lastIndexOf(close);if(b<=a)throw e;
+  return JSON.parse(t.slice(a,b+1))}}
+function normalizeQuestion(q){if(!q||typeof q!=='object')return null;
+ const question=String(q.question||'').trim();
+ const choices=Array.isArray(q.choices)?q.choices.map(c=>String(c??'').trim()):[];
+ if(!question||choices.length<2||choices.length>10||choices.some(c=>!c))return null;
+ const raw=Array.isArray(q.answers)?q.answers:[q.answer];
+ const answers=[...new Set(raw.map(Number))];
+ if(!answers.length||answers.some(n=>!Number.isInteger(n)||n<1||n>choices.length))return null;
+ const out={...q,question,choices};
+ if(answers.length>1||Array.isArray(q.answers)){out.answers=answers;delete out.answer}
+ else{out.answer=answers[0];delete out.answers}
+ ['explanation','concept','caseStem','stage','situation'].forEach(k=>{
+  if(out[k]!=null&&String(out[k]).trim())out[k]=String(out[k]);else delete out[k]});
+ return out}
+const normalizeQuestions=arr=>(Array.isArray(arr)?arr:[]).map(normalizeQuestion).filter(Boolean);
+const safeId=v=>String(v||'').replace(/[^A-Za-z0-9_-]/g,'')||uid();
+function normalizeConcept(c){if(!c||typeof c!=='object')return null;
+ const lines=(Array.isArray(c.lines)?c.lines:c.lines?[c.lines]:[]).map(l=>String(l??'')).filter(l=>l.trim());
+ const title=String(c.title||'').trim();if(!title&&!lines.length)return null;
+ return{...c,id:safeId(c.id),subject:String(c.subject||'기타'),topic:String(c.topic||'기타'),
+  title:title||'개념',lines,star:!!c.star,
+  confusable:c.confusable?String(c.confusable):'',badge:c.badge?String(c.badge):''}}
+function normalizeCard(c){if(!c||typeof c!=='object'||!String(c.front??'').trim())return null;
+ return{id:safeId(c.id),front:String(c.front),back:String(c.back??''),extra:String(c.extra||''),
+  due:Number(c.due)||0,seen:!!c.seen,step:Number(c.step)||0,
+  good:Number(c.good)>0?Number(c.good):30,easy:Number(c.easy)>0?Number(c.easy):60}}
+function normalizeLifetime(L){const bySubj={};
+ if(L&&typeof L==='object'&&L.bySubj&&typeof L.bySubj==='object')
+  Object.entries(L.bySubj).forEach(([k,v])=>{bySubj[k]={done:Number(v?.done)||0,ok:Number(v?.ok)||0}});
+ return{done:Number(L?.done)||0,ok:Number(L?.ok)||0,bySubj}}
 const legacyState={subjects:load('sq2_subjects',[]),sets:load('sq2_sets',[]),concepts:load('sq2_concepts',[]),
  wrongs:load('sq2_wrongs',[]),decks:load('sq2_decks',[]),prog:load('sq2_prog',{}),notes:load('sq2_notes',{}),lifetime:load('sq2_lifetime',null),nickname:load('sq2_nickname','')};
 let subjects=configReady?[]:legacyState.subjects,sets=configReady?[]:legacyState.sets,concepts=configReady?[]:legacyState.concepts,
  wrongs=configReady?[]:legacyState.wrongs,decks=configReady?[]:legacyState.decks,prog=configReady?{}:legacyState.prog,notes=configReady?{}:legacyState.notes,lifetime=configReady?null:legacyState.lifetime,nickname=configReady?'':legacyState.nickname;
 const stateObj=()=>({subjects,sets,concepts,wrongs,decks,prog,notes,lifetime,nickname});
 const myName=()=>nickname||(currentUser?(currentUser.displayName||currentUser.email||'로그인됨'):'비로그인');
-const applyState=d=>{subjects=d.subjects||[];sets=d.sets||[];concepts=d.concepts||[];wrongs=d.wrongs||[];decks=d.decks||[];prog=d.prog||{};notes=d.notes||{};lifetime=d.lifetime||seedLifetime();nickname=d.nickname||''};
+const applyState=(d={})=>{
+ subjects=(Array.isArray(d.subjects)?d.subjects:[]).map(String).filter(Boolean);
+ sets=(Array.isArray(d.sets)?d.sets:[]).filter(s=>s&&typeof s==='object').map(s=>({...s,
+  id:safeId(s.id),name:String(s.name||'세트'),subject:String(s.subject||'기타'),
+  questions:normalizeQuestions(s.questions),archived:!!s.archived,wrongSet:!!s.wrongSet,
+  sharedKey:s.sharedKey?String(s.sharedKey):undefined}));
+ concepts=(Array.isArray(d.concepts)?d.concepts:[]).map(normalizeConcept).filter(Boolean);
+ {const seen=new Set();concepts.forEach(c=>{if(seen.has(c.id))c.id=uid();seen.add(c.id)})}
+ wrongs=(Array.isArray(d.wrongs)?d.wrongs:[]).filter(w=>w&&typeof w==='object').map(w=>({...w,
+  id:safeId(w.id),subject:String(w.subject||'기타'),concept:String(w.concept||'개념'),
+  explanation:String(w.explanation||''),count:Number(w.count)||1,mastered:!!w.mastered,memo:String(w.memo||'')}));
+ decks=(Array.isArray(d.decks)?d.decks:[]).filter(x=>x&&typeof x==='object').map(x=>({...x,
+  id:safeId(x.id),name:String(x.name||'덱'),
+  cards:(Array.isArray(x.cards)?x.cards:[]).map(normalizeCard).filter(Boolean),
+  sharedKey:x.sharedKey?String(x.sharedKey):undefined}));
+ prog=d.prog&&typeof d.prog==='object'&&!Array.isArray(d.prog)?d.prog:{};
+ notes=d.notes&&typeof d.notes==='object'&&!Array.isArray(d.notes)?d.notes:{};
+ lifetime=d.lifetime?normalizeLifetime(d.lifetime):seedLifetime();
+ nickname=String(d.nickname||'')};
 function seedLifetime(){const L={done:0,ok:0,bySubj:{}};
  sets.filter(x=>!x.wrongSet).forEach(x=>{const st=setStats(x);L.done+=st.done;L.ok+=st.ok;
   const k=x.subject||'기타';L.bySubj[k]=L.bySubj[k]||{done:0,ok:0};L.bySubj[k].done+=st.done;L.bySubj[k].ok+=st.ok});
  return L}
-function countLifetime(set,q,a){if(!lifetime)lifetime={done:0,ok:0,bySubj:{}};
+function countLifetime(set,q,a){lifetime=normalizeLifetime(lifetime);
  lifetime.done++;const ok=a!=='dunno'&&sameAns(a,q.answers||[q.answer]);if(ok)lifetime.ok++;
  const k=set.subject||'기타';lifetime.bySubj[k]=lifetime.bySubj[k]||{done:0,ok:0};
  lifetime.bySubj[k].done++;if(ok)lifetime.bySubj[k].ok++}
@@ -222,7 +276,7 @@ const persist=()=>{if(currentUser){const p='sq2_'+currentUser.uid+'_';const d=st
  else if(!configReady){const d=stateObj();Object.keys(d).forEach(k=>save('sq2_'+k,d[k]))}
  /* 비로그인: 기록 저장 안 함 (메모리에서만 풀기) */};
 let tab='sets',tabDir=1,tabSlide=false,subjFilter='전체',cQuery='',cSubj='전체',cMemorize=false,cStarOnly=false,
- openWeeks=new Set(),weekPos={},openConcepts=new Set(),wSubj='전체',deckId=null,studyDeck=null,studyCard=null,flipped=false,showArchived=false;
+ openWeeks=new Set(),weekPos={},openConcepts=new Set(),closedConcepts=new Set(),lastWeekOpened=null,wSubj='전체',deckId=null,studyDeck=null,studyCard=null,flipped=false,showArchived=false;
 const TABS=[['sets','문제 세트','<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/>'],
 ['deck','단어 덱','<path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'],
 ['concept','개념','<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>'],
@@ -240,6 +294,7 @@ function setStats(s){const p=prog[s.id]||{};const ans=p.answers||{};let done=0,o
   if(a!=='dunno'&&sameAns(a,key))ok++;else wrong++});
  return{done,ok,wrong,rate:done?Math.round(ok/done*100):0,total:s.questions.length,left:s.questions.length-done}}
 const sameAns=(a,key)=>{const arr=Array.isArray(a)?a:[a];return arr.length===key.length&&key.every(k=>arr.includes(k))};
+if(!configReady)applyState(legacyState);
 function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.archived);
  const base=live.filter(s=>!s.wrongSet);
  const tot=base.reduce((n,s)=>n+s.questions.length,0);
@@ -254,9 +309,9 @@ function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.ar
   <div class="stat"><b data-count="${done}">0</b><span>푼 문제</span></div>
   <div class="stat"><b data-count="${rate}" data-suf="%">0</b><span>정답률</span></div>
   <div class="stat"><b data-count="${wrong}">0</b><span>오답</span></div></div>`;
- if(live.length){h+=`<div class="pills" id="subjpills">${subs.map(x=>`<button class="pill ${subjFilter===x?'on':''}" data-subj="${esc(x)}" onclick="subjFilter='${esc(x).replace(/'/g,"\\'")}';render()">${esc(x)} ${x==='전체'?live.length:live.filter(s=>s.subject===x).length}</button>`).join('')}<div class="underline" id="subjul"></div></div>`;
+ if(live.length){h+=`<div class="pills" id="subjpills">${subs.map(x=>`<button class="pill ${subjFilter===x?'on':''}" data-subj="${esc(x)}" onclick="subjFilter=${arg(x)};render()">${esc(x)} ${x==='전체'?live.length:live.filter(s=>s.subject===x).length}</button>`).join('')}<div class="underline" id="subjul"></div></div>`;
   const wrongSubs=subs.slice(1).map(x=>[x,subjectWrongQuestions(x).length]).filter(([,n])=>n);
-  if(wrongSubs.length)h+=`<div class="card"><b>과목별 오답 다시 풀기</b><div class="mut" style="margin-top:6px">해당 과목에서 틀린 문제만 모아 새 세트로 만들어요.</div><div class="btnrow">${wrongSubs.map(([x,n])=>`<button class="redsoft" onclick="makeSubjectWrongSet('${esc(x).replace(/'/g,"\\'")}')">${esc(x)} 오답 다시 풀기 ${n}</button>`).join('')}</div></div>`;
+  if(wrongSubs.length)h+=`<div class="card"><b>과목별 오답 다시 풀기</b><div class="mut" style="margin-top:6px">해당 과목에서 틀린 문제만 모아 새 세트로 만들어요.</div><div class="btnrow">${wrongSubs.map(([x,n])=>`<button class="redsoft" onclick="makeSubjectWrongSet(${arg(x)})">${esc(x)} 오답 다시 풀기 ${n}</button>`).join('')}</div></div>`;
   h+=shown.map(setCard).join('')||'<div class="card mut">이 과목 세트가 없어요.</div>';
  }else{h+=`<div class="empty"><div class="ic">📚</div><b>아직 세트가 없어요</b>
   <div class="mut">과목을 만들고 문제를 가져오면 여기서 풀 수 있어요.</div>
@@ -308,8 +363,8 @@ function setCard(s){const st=setStats(s);const p=prog[s.id]||{};const resume=p.r
 function positionUnderline(){const u=$('subjul');if(!u)return;const on=document.querySelector('#subjpills .pill.on');if(!on)return;
  u.style.left=on.offsetLeft+'px';u.style.width=on.offsetWidth+'px'}
 function resetSet(id){if(!confirm('이 세트 풀이 기록을 초기화할까요?'))return;delete prog[id];persist();render();toast('기록이 초기화됐어요')}
-function archiveSet(id){const s=sets.find(x=>x.id===id);s.archived=!s.archived;persist();render()}
-function deleteSet(id){const s=sets.find(x=>x.id===id);if(!confirm(`'${s.name}' 세트를 삭제할까요?`))return;
+function archiveSet(id){const s=sets.find(x=>x.id===id);if(!s)return;s.archived=!s.archived;persist();render()}
+function deleteSet(id){const s=sets.find(x=>x.id===id);if(!s||!confirm(`'${s.name}' 세트를 삭제할까요?`))return;
  sets=sets.filter(x=>x.id!==id);delete prog[id];persist();render();toast('삭제됐어요')}
 
 /* ===== 세트 공유 링크 (URL 해시에 압축해 담음, 서버/규칙 변경 없음) ===== */
@@ -331,8 +386,9 @@ async function shareSet(id){const s=sets.find(x=>x.id===id);if(!s)return;
 async function parseShared(){const m=location.hash.match(/#s=([gp])\.([A-Za-z0-9\-_]+)/);if(!m)return null;
  try{let bytes=unb64url(m[2]);if(m[1]==='g')bytes=await gunzipBytes(bytes);
   const d=JSON.parse(new TextDecoder().decode(bytes));
-  if(!d||!Array.isArray(d.q)||!d.q.length)return null;
-  return {name:String(d.n||'공유 세트'),subject:String(d.s||''),questions:d.q,sharedKey:shareKeyOf(m[2])};
+  const questions=normalizeQuestions(d?.q);
+  if(!questions.length)return null;
+  return {name:String(d.n||'공유 세트').slice(0,100),subject:String(d.s||'').slice(0,50),questions,sharedKey:shareKeyOf(m[2])};
  }catch(e){return null}}
 function importPendingShared(announce){if(!pendingShared)return false;
  if(sets.some(x=>x.sharedKey===pendingShared.sharedKey))return false;
@@ -354,20 +410,20 @@ async function parseSharedDeck(){const m=location.hash.match(/#d=([gp])\.([A-Za-
  try{let bytes=unb64url(m[2]);if(m[1]==='g')bytes=await gunzipBytes(bytes);
   const d=JSON.parse(new TextDecoder().decode(bytes));
   if(!d||!Array.isArray(d.c)||!d.c.length)return null;
-  return {name:String(d.n||'공유 덱'),cards:d.c,sharedKey:shareKeyOf(m[2])};
+  return {name:String(d.n||'공유 덱').slice(0,100),cards:d.c,sharedKey:shareKeyOf(m[2])};
  }catch(e){return null}}
 function importPendingSharedDeck(announce){if(!pendingSharedDeck)return false;
  if(decks.some(x=>x.sharedKey===pendingSharedDeck.sharedKey))return false;
- const cards=pendingSharedDeck.cards.filter(c=>c&&c.front).map(c=>({id:uid(),front:String(c.front),back:String(c.back||''),extra:String(c.extra||''),due:0,seen:false,step:0,good:30,easy:60}));
+ const cards=pendingSharedDeck.cards.map(c=>normalizeCard(c&&typeof c==='object'?{front:c.front,back:c.back,extra:c.extra}:null)).filter(Boolean);
  if(!cards.length)return false;
  const d={id:uid(),name:pendingSharedDeck.name,cards,sharedKey:pendingSharedDeck.sharedKey};
  decks.push(d);persist();
  if(announce)toast(`'${d.name}' 덱 ${cards.length}장이 등록됐어요`);
  return true}
 let sheet={};
-function openSheet(id,fresh){const s=sets.find(x=>x.id===id);const p=prog[id]||{};
+function openSheet(id,fresh){const s=sets.find(x=>x.id===id);if(!s)return;const p=prog[id]||{};
  sheet={id,mode:'practice',shuffle:false,wrongOnly:false,count:0,fresh:!!fresh};
- const resume=!fresh&&p.resume!=null;
+ const resume=!fresh&&p.resume!=null&&Array.isArray(p.order)&&p.order.length&&setStats(s).done<s.questions.length;
  $('sheetroot').innerHTML=`<div class="sheetwrap" onclick="if(event.target===this)closeSheet()"><div class="sheet">
  <div class="sethead"><div><h2>${esc(s.name)}</h2><div class="mut">총 ${s.questions.length}문제</div></div>
  <button class="small" style="font-size:18px" onclick="closeSheet()">✕</button></div>
@@ -385,23 +441,35 @@ function openSheet(id,fresh){const s=sets.find(x=>x.id===id);const p=prog[id]||{
 function sheetMode(m){sheet.mode=m;$('mode-practice').classList.toggle('on',m==='practice');$('mode-exam').classList.toggle('on',m==='exam')}
 function sheetToggle(k){sheet[k]=!sheet[k];$('tg-'+k).classList.toggle('on',sheet[k]);sheetRefresh()}
 function sheetCount(n){sheet.count=n;document.querySelectorAll('[data-count]').forEach(b=>b.classList.toggle('on',+b.dataset.count===n));sheetRefresh()}
-function sheetList(){const s=sets.find(x=>x.id===sheet.id);let idx=s.questions.map((q,i)=>i);
+function sheetList(applyCount=true){const s=sets.find(x=>x.id===sheet.id);if(!s)return[];let idx=s.questions.map((q,i)=>i);
  if(sheet.wrongOnly){const p=prog[s.id]||{};const ans=p.answers||{};
   idx=idx.filter(i=>{const a=ans[i];return a!=null&&(a==='dunno'||!sameAns(a,s.questions[i].answers||[s.questions[i].answer]))})}
- if(sheet.count)idx=idx.slice(0,sheet.count);return idx}
+ if(applyCount&&sheet.count)idx=idx.slice(0,sheet.count);return idx}
 function sheetRefresh(){const n=sheetList().length;$('startbtn').textContent=n?n+'문제 시작하기':'풀 문제가 없어요';$('startbtn').disabled=!n}
 function closeSheet(){$('sheetroot').innerHTML=''}
 let Q=null,timerInt=null;
-function startQuiz(resume){const s=sets.find(x=>x.id===sheet.id);const p=prog[s.id]||(prog[s.id]={answers:{}});
- let order,answers={},pos=0,started=Date.now(),elapsed=0;
- if(resume&&p.order){order=p.order;answers=p.answers||{};pos=p.resume||0;elapsed=p.elapsed||0}
- else{order=sheetList();if(sheet.shuffle)order=order.map(i=>[Math.random(),i]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
-  if(sheet.fresh){p.answers={};answers={}}else answers=p.answers||{}}
- Q={set:s,mode:sheet.mode,order,answers,pos,started,elapsed,revealed:{},retry:false};
+function startQuiz(resume){const s=sets.find(x=>x.id===sheet.id);if(!s)return;const p=prog[s.id]||(prog[s.id]={answers:{}});
+ let order,answers={},pos=0,started=Date.now(),elapsed=0,mode=sheet.mode,revealed={};
+ if(resume&&Array.isArray(p.order)&&p.order.length){
+  order=p.order.filter(i=>Number.isInteger(i)&&s.questions[i]);
+  answers=p.answers||{};revealed=p.revealed||{};
+  pos=Math.min(Math.max(0,p.resume||0),Math.max(0,order.length-1));
+  elapsed=p.elapsed||0;mode=p.mode==='exam'?'exam':'practice'}
+ else{order=sheetList(false);
+  if(sheet.shuffle)order=order.map(i=>[Math.random(),i]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  if(sheet.count)order=order.slice(0,sheet.count);
+  if(sheet.fresh){p.answers={};p.revealed={};answers={}}else{answers=p.answers||{};revealed=p.revealed||{}}}
+ if(!order.length){toast('풀 문제가 없어요');return}
+ Q={set:s,mode,order,answers,pos,started,elapsed,revealed,retry:false,
+  lifetimeCounted:{},wrongRecorded:{},finished:false,caseHidden:false};
+ order.forEach(qi=>{if(!revealed[qi])return;const a=answers[qi],q=s.questions[qi];
+  if(mode==='practice')Q.lifetimeCounted[qi]=1;
+  if(a==='dunno'||(a!=null&&!sameAns(a,q.answers||[q.answer])))Q.wrongRecorded[qi]=1});
  closeSheet();openQuiz()}
-function startRetry(id){const s=sets.find(x=>x.id===id);const list=retryList(s);
+function startRetry(id){const s=sets.find(x=>x.id===id);if(!s)return;const list=retryList(s);
  if(!list.length){toast('재시도할 오답이 없어요');return}
- Q={set:s,mode:'practice',order:list,answers:{},pos:0,started:Date.now(),elapsed:0,revealed:{},retry:true};openQuiz()}
+ Q={set:s,mode:'practice',order:list,answers:{},pos:0,started:Date.now(),elapsed:0,revealed:{},retry:true,
+  lifetimeCounted:{},wrongRecorded:{},finished:false,caseHidden:false};openQuiz()}
 function retryList(s){const p=prog[s.id]||{};const ans=p.answers||{};
  return s.questions.map((q,i)=>i).filter(i=>{const a=ans[i];return a!=null&&(a==='dunno'||!sameAns(a,s.questions[i].answers||[s.questions[i].answer]))})}
 function openQuiz(){$('quiz').classList.add('on');document.body.style.overflow='hidden';
@@ -409,12 +477,22 @@ function openQuiz(){$('quiz').classList.add('on');document.body.style.overflow='
  renderQ(0)}
 const elapsedNow=()=>Q.elapsed+Math.floor((Date.now()-Q.started)/1000);
 const fmtTime=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
-function saveProgress(){if(Q.retry)return;const p=prog[Q.set.id]||(prog[Q.set.id]={});
- p.answers=Q.answers;p.order=Q.order;p.resume=Q.pos;p.elapsed=elapsedNow();persist()}
+function saveProgress(){if(!Q)return;
+ if(Q.retry){/* 재시도에서 맞힌 문제는 원래 기록에도 반영해 재시도 목록에서 빠지게 */
+  const p=prog[Q.set.id]||(prog[Q.set.id]={answers:{}});p.answers=p.answers||{};
+  Q.order.forEach(qi=>{const a=Q.answers[qi],q=Q.set.questions[qi];
+   if(a!=null&&a!=='dunno'&&sameAns(a,q.answers||[q.answer]))p.answers[qi]=a});
+  persist();return}
+ const p=prog[Q.set.id]||(prog[Q.set.id]={});
+ p.answers=Q.answers;p.revealed=Q.revealed;p.elapsed=elapsedNow();p.mode=Q.mode;
+ if(Q.finished){delete p.order;delete p.resume}
+ else{p.order=Q.order;p.resume=Q.pos}
+ persist()}
 function closeQuiz(){saveProgress();clearInterval(timerInt);$('quiz').classList.remove('on');$('quiz').innerHTML='';
  document.body.style.overflow='';Q=null;render()}
-const CIRC=['①','②','③','④','⑤','⑥','⑦'];
-function renderQ(dir){const s=Q.set,qi=Q.order[Q.pos],q=s.questions[qi];
+const CIRC=['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩'];
+function renderQ(dir){const prevScroll=dir===0?($('qscroll')?.scrollTop||0):0;
+ const s=Q.set,qi=Q.order[Q.pos],q=s.questions[qi];
  const key=q.answers||[q.answer];const multi=key.length>1;
  const picked=Q.answers[qi];const revealed=Q.mode==='practice'&&Q.revealed[qi];
  const answered=Q.order.filter(i=>Q.answers[i]!=null).length;
@@ -426,8 +504,8 @@ function renderQ(dir){const s=Q.set,qi=Q.order[Q.pos],q=s.questions[qi];
   <span class="timer" id="qtimer">${fmtTime(elapsedNow())}</span></div>
   <div class="bar"><i style="width:${Q.order.length?answered/Q.order.length*100:0}%"></i></div>
   ${q.caseStem?`<div class="casebox"><div class="cb"><span class="tag">사례</span>
-   <button class="small" onclick="const t=this.closest('.casebox').querySelector('.txt');const hid=t.style.display==='none';t.style.display=hid?'':'none';this.textContent=hid?'사례 접기':'사례 펼치기'">사례 접기</button></div>
-   <div class="txt">${esc(q.caseStem)}</div></div>`:''}
+   <button class="small" onclick="Q.caseHidden=!Q.caseHidden;renderQ(0)">${Q.caseHidden?'사례 펼치기':'사례 접기'}</button></div>
+   <div class="txt" ${Q.caseHidden?'style="display:none"':''}>${esc(q.caseStem)}</div></div>`:''}
   ${q.situation?`<div class="sitbox"><b>현재 환자 상황</b><br>${esc(q.situation)}</div>`:''}
  </div></div>
  <div class="qscroll" id="qscroll"><div class="qbody ${dir<0?'slideL':dir>0?'slideR':''}">
@@ -443,7 +521,7 @@ function renderQ(dir){const s=Q.set,qi=Q.order[Q.pos],q=s.questions[qi];
    return `<button class="${cls}" onclick="pick(${n})"><span class="num">${n}</span><span>${esc(c)}</span>${mark}</button>`}).join('')}
   ${!revealed&&picked!=='dunno'?`<button class="dunno" onclick="pickDunno()">모르겠음 · 오답으로 넘어가기</button>`:''}
   ${picked==='dunno'&&Q.mode==='practice'?`<div class="exp no"><b class="t">모르겠음 · 오답으로 기록됐어요</b>정답: ${key.map(k=>CIRC[k-1]+' '+esc(q.choices[k-1])).join(', ')}${q.concept?`\n핵심 개념: ${esc(q.concept)}`:''}${q.explanation?'\n'+esc(q.explanation):''}</div>`:''}
-  ${revealed?`<div class="exp ${sameAns(picked,key)?'ok':'no'}"><b class="t">${sameAns(picked,key)?'정답이에요 ✓':'틀렸어요 ✕'} · 정답: ${key.map(k=>CIRC[k-1]+' '+esc(q.choices[k-1])).join(', ')}</b>${q.concept?`핵심 개념: ${esc(q.concept)}\n`:''}${esc(q.explanation||'')}</div>`:''}
+  ${revealed&&picked!=='dunno'?`<div class="exp ${sameAns(picked,key)?'ok':'no'}"><b class="t">${sameAns(picked,key)?'정답이에요 ✓':'틀렸어요 ✕'} · 정답: ${key.map(k=>CIRC[k-1]+' '+esc(q.choices[k-1])).join(', ')}</b>${q.concept?`핵심 개념: ${esc(q.concept)}\n`:''}${esc(q.explanation||'')}</div>`:''}
   <div class="movearea">
    <div class="moverow">
     <button onclick="moveQ(-1)" ${Q.pos===0?'disabled style="opacity:.4"':''}>← 이전 문제</button>
@@ -456,21 +534,31 @@ function renderQ(dir){const s=Q.set,qi=Q.order[Q.pos],q=s.questions[qi];
    ${Q.pos>=Q.order.length-1?`<button class="dark bigbtn" onclick="finishQuiz()">${Q.mode==='exam'?'답안지 제출':'결과 보기'}</button>`:''}
    <button class="bigbtn" onclick="closeQuiz()">중간 종료</button>
   </div>
- </div></div>`}
+ </div></div>`;
+ if(prevScroll&&$('qscroll'))$('qscroll').scrollTop=prevScroll}
+function countOnce(qi){Q.lifetimeCounted=Q.lifetimeCounted||{};
+ if(Q.lifetimeCounted[qi])return;Q.lifetimeCounted[qi]=1;
+ countLifetime(Q.set,Q.set.questions[qi],Q.answers[qi])}
+function wrongOnce(qi){Q.wrongRecorded=Q.wrongRecorded||{};
+ if(Q.wrongRecorded[qi])return;Q.wrongRecorded[qi]=1;
+ recordWrong(Q.set,Q.set.questions[qi])}
 function pick(n){const qi=Q.order[Q.pos],q=Q.set.questions[qi];const key=q.answers||[q.answer];
+ if(Q.answers[qi]==='dunno')return;/* 모르겠음은 오답으로 확정 */
  if(Q.mode==='practice'&&Q.revealed[qi])return;
  if(key.length>1){let cur=Array.isArray(Q.answers[qi])?[...Q.answers[qi]]:[];
   cur=cur.includes(n)?cur.filter(x=>x!==n):[...cur,n].sort();Q.answers[qi]=cur.length?cur:undefined;
   if(Q.answers[qi]===undefined)delete Q.answers[qi]}
  else Q.answers[qi]=n;
  saveProgress();renderQ(0)}
-function pickDunno(){const qi=Q.order[Q.pos];if(Q.answers[qi]==='dunno')return;Q.answers[qi]='dunno';Q.revealed[qi]=true;
- if(Q.mode==='practice')countLifetime(Q.set,Q.set.questions[qi],'dunno');
- recordWrong(Q.set,Q.set.questions[qi]);saveProgress();renderQ(0)}
+function pickDunno(){const qi=Q.order[Q.pos];if(Q.answers[qi]==='dunno')return;
+ if(Q.mode==='practice'&&Q.revealed[qi])return;
+ Q.answers[qi]='dunno';Q.revealed[qi]=true;
+ if(Q.mode==='practice')countOnce(qi);
+ wrongOnce(qi);saveProgress();renderQ(0)}
 function reveal(){const qi=Q.order[Q.pos],q=Q.set.questions[qi];if(Q.revealed[qi])return;Q.revealed[qi]=true;
- countLifetime(Q.set,q,Q.answers[qi]);
- if(!sameAns(Q.answers[qi],q.answers||[q.answer]))recordWrong(Q.set,q);
- else if(Q.retry)masterWrong(q);
+ countOnce(qi);
+ if(!sameAns(Q.answers[qi],q.answers||[q.answer]))wrongOnce(qi);
+ else if(Q.retry||Q.set.wrongSet)masterWrong(Q.set,q);
  saveProgress();renderQ(0)}
 function moveQ(d){Q.pos=Math.min(Q.order.length-1,Math.max(0,Q.pos+d));saveProgress();renderQ(d)}
 function jumpQ(i){const d=i>Q.pos?1:-1;Q.pos=i;saveProgress();renderQ(d)}
@@ -478,16 +566,21 @@ function recordWrong(s,q){const concept=q.concept||s.name;const ex=wrongs.find(w
  if(ex){ex.count++;ex.mastered=false;if(q.explanation)ex.explanation=q.explanation}
  else wrongs.push({id:uid(),subject:s.subject||'기타',concept,explanation:q.explanation||'',count:1,mastered:false,memo:''});
  persist()}
-function masterWrong(q){const w=wrongs.find(w=>w.concept===(q.concept||''));if(w){w.mastered=true;persist()}}
-function finishQuiz(){const s=Q.set;let ok=0,wrong=0,dun=0,blank=0;const byConcept={};
- if(Q.mode==='exam'&&!Q.counted){Q.counted=true;Q.order.forEach(qi=>{const a=Q.answers[qi];if(a!=null)countLifetime(s,s.questions[qi],a)})}
+function masterWrong(s,q){const concept=q.concept||s.name;
+ const w=wrongs.find(w=>w.concept===concept&&w.subject===(s.subject||'기타'));
+ if(w){w.mastered=true;persist()}}
+function finishQuiz(){if(!Q||Q.finished)return;const s=Q.set;
+ const blank0=Q.order.filter(qi=>Q.answers[qi]==null).length;
+ if(Q.mode==='exam'&&blank0&&!confirm(`안 푼 문제가 ${blank0}개 있어요. 그대로 제출할까요?`))return;
+ Q.finished=true;let ok=0,wrong=0,dun=0,blank=0;const byConcept={};
  Q.order.forEach(qi=>{const q=s.questions[qi],a=Q.answers[qi],key=q.answers||[q.answer];
   if(a==null){blank++;return}
-  if(a==='dunno'){dun++;wrong++;recordWrong(s,q);byConcept[q.concept||'기타']=(byConcept[q.concept||'기타']||0)+1;return}
-  if(sameAns(a,key)){ok++;if(Q.retry)masterWrong(q)}
-  else{wrong++;recordWrong(s,q);byConcept[q.concept||'기타']=(byConcept[q.concept||'기타']||0)+1}});
- if(Q.mode==='exam'||Q.retry)saveProgress();
- const graded=ok+wrong,rate=graded?Math.round(ok/graded*100):0,time=elapsedNow();
+  countOnce(qi);/* 연습에서 확인 안 한 문제·시험 제출분까지 한 번만 누적 */
+  if(a==='dunno'){dun++;wrong++;wrongOnce(qi);byConcept[q.concept||'기타']=(byConcept[q.concept||'기타']||0)+1;return}
+  if(sameAns(a,key)){ok++;if(Q.retry||s.wrongSet)masterWrong(s,q)}
+  else{wrong++;wrongOnce(qi);byConcept[q.concept||'기타']=(byConcept[q.concept||'기타']||0)+1}});
+ saveProgress();
+ const graded=Q.order.length,rate=graded?Math.round(ok/graded*100):0,time=elapsedNow();
  clearInterval(timerInt);
  const rows=Q.order.map((qi,i)=>{const q=s.questions[qi],a=Q.answers[qi],key=q.answers||[q.answer];
   const st=a==null?['d','–']:a==='dunno'?['x','✕']:sameAns(a,key)?['o','○']:['x','✕'];
@@ -519,7 +612,8 @@ function vConcepts(){let h=head('시험 직전 회독','개념');
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
  <input type="text" placeholder="개념 검색" value="${esc(cQuery)}" oninput="cQuery=this.value;render();const i=document.querySelector('.searchwrap input');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>`;
  const subs=['전체',...new Set(concepts.map(c=>c.subject||'기타'))];
- h+=`<div class="pills">${subs.map(x=>`<button class="pill ${cSubj===x?'on':''}" onclick="cSubj='${esc(x).replace(/'/g,"\\'")}';render()">${esc(x)}</button>`).join('')}</div>
+ if(!subs.includes(cSubj))cSubj='전체';
+ h+=`<div class="pills">${subs.map(x=>`<button class="pill ${cSubj===x?'on':''}" onclick="cSubj=${arg(x)};render()">${esc(x)}</button>`).join('')}</div>
  <div class="pills"><button class="pill ${cMemorize?'on':''}" onclick="cMemorize=!cMemorize;render()">암기 모드</button>
  <button class="pill ${cStarOnly?'on':''}" onclick="cStarOnly=!cStarOnly;render()">★ 헷갈림만 보기</button></div>`;
  let list=concepts.filter(c=>(cSubj==='전체'||(c.subject||'기타')===cSubj)&&(!cStarOnly||c.star)&&
@@ -532,20 +626,21 @@ function vConcepts(){let h=head('시험 직전 회독','개념');
   if(subj!==lastSubj){h+=`<h2 style="font-size:19px;margin:20px 0 2px">${esc(subj)}</h2>`;lastSubj=subj}
   const open=forceOpen||openWeeks.has(k);const stars=cards.filter(c=>c.star).length;
   const m=topic.match(/^(\d+(?:~\d+)?주차)\s*(.*)$/);
-  h+=`<div class="weekhead ${open?'open':''}" id="week-${esc(k)}" onclick="weekClick(event,'${esc(k).replace(/'/g,"\\'")}')">
+  h+=`<div class="weekhead ${open?'open':''}" id="week-${esc(k)}" onclick="weekClick(event,${arg(k)})">
    <span class="arrow">›</span>${m?`<span class="wtag">${esc(m[1])}</span><b>${esc(m[2]||topic)}</b>`:`<b>${esc(topic)}</b>`}
    <span class="mut">${cards.length}개${stars?` · ★${stars}`:''}</span>
-   <button class="small" onclick="event.stopPropagation();weekFirst('${esc(k).replace(/'/g,"\\'")}')">처음부터</button></div>`;
+   <button class="small" onclick="event.stopPropagation();weekFirst(${arg(k)})">처음부터</button></div>`;
   if(open)h+=cards.map(c=>conceptCard(c)).join('')});
  h+=`<div class="card"><b>개념 JSON 등록</b><p class="mut">subject, topic, title, lines 형식의 JSON 파일을 올리면 개념 카드로 등록돼요.</p>
  <button class="dark" onclick="pickFile('.json',importConcepts)">개념 파일 올리기</button></div>`;
  return h}
-function weekClick(e,k){if(openWeeks.has(k)){openWeeks.delete(k);render();return}
- openWeeks.add(k);render();
+function weekClick(e,k){if(cQuery||cStarOnly)return;/* 검색·별표 보기 중엔 강제로 펼쳐 둠 */
+ if(openWeeks.has(k)){openWeeks.delete(k);if(lastWeekOpened===k)lastWeekOpened=null;render();return}
+ openWeeks.add(k);lastWeekOpened=k;render();
  const pos=weekPos[k];if(pos!=null)setTimeout(()=>window.scrollTo(0,pos),30)}
-function weekFirst(k){delete weekPos[k];openWeeks.add(k);render();
+function weekFirst(k){delete weekPos[k];openWeeks.add(k);lastWeekOpened=k;render();
  setTimeout(()=>{const el=document.getElementById('week-'+k);if(el)el.scrollIntoView()},30)}
-function conceptCard(c){const open=!cMemorize||openConcepts.has(c.id);
+function conceptCard(c){const open=cMemorize?openConcepts.has(c.id):!closedConcepts.has(c.id);
  const cls=c.accent==='key'?'key':c.accent==='danger'?'danger':c.accent==='compare'?'compare':'';
  const badge=c.badge?`<span class="badge ${c.accent==='danger'?'red':''}">${esc(c.badge)}</span>`:'';
  let body='';
@@ -562,12 +657,19 @@ function conceptCard(c){const open=!cMemorize||openConcepts.has(c.id);
   <b>${esc(c.title||'')}</b>${badge}
   <button class="star ${c.star?'on':''}" onclick="event.stopPropagation();toggleStar('${c.id}')">★</button></div>
   <div class="mut" style="margin:2px 0 4px 22px">${esc(c.subject||'')} · ${esc(c.topic||'')}</div>${body}</div>`}
-function toggleConcept(id){openConcepts.has(id)?openConcepts.delete(id):openConcepts.add(id);render()}
-function toggleStar(id){const c=concepts.find(x=>x.id===id);c.star=!c.star;persist();render()}
-function deleteConcept(id){concepts=concepts.filter(x=>x.id!==id);persist();render()}
-function importConcepts(text,name){try{const d=JSON.parse(text);const arr=Array.isArray(d)?d:d.cards||d.concepts;
- if(!Array.isArray(arr))throw 0;arr.forEach(c=>concepts.push({id:uid(),star:false,...c}));
- persist();toast(arr.length+'개 개념 카드가 등록됐어요');render()}catch(e){toast('개념 JSON 형식이 아니에요')}}
+function toggleConcept(id){const set=cMemorize?openConcepts:closedConcepts;
+ set.has(id)?set.delete(id):set.add(id);const y=window.scrollY;render();window.scrollTo(0,y)}
+function toggleStar(id){const c=concepts.find(x=>x.id===id);if(!c)return;c.star=!c.star;persist();
+ const y=window.scrollY;render();window.scrollTo(0,y)}
+function deleteConcept(id){if(!confirm('이 개념 카드를 삭제할까요?'))return;
+ concepts=concepts.filter(x=>x.id!==id);persist();const y=window.scrollY;render();window.scrollTo(0,y)}
+function importConcepts(text,name){try{const d=parseJsonLoose(text);const arr=Array.isArray(d)?d:d.cards||d.concepts;
+ if(!Array.isArray(arr))throw 0;
+ const cards=arr.map(normalizeConcept).filter(Boolean);
+ if(!cards.length)throw 0;
+ cards.forEach(c=>{if(concepts.some(x=>x.id===c.id)||cards.filter(x=>x.id===c.id).length>1)c.id=uid()});
+ concepts.push(...cards);
+ persist();toast(cards.length+'개 개념 카드가 등록됐어요');render()}catch(e){toast('개념 JSON 형식이 아니에요')}}
 function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
  const active=wrongs.filter(w=>!w.mastered),mastered=wrongs.filter(w=>w.mastered);
  const topics=new Set(active.map(w=>w.concept)).size;
@@ -577,10 +679,13 @@ function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
   <div class="stat"><b data-count="${topics}">0</b><span>주제 항목</span></div>
   <div class="stat"><b data-count="${active.length}">0</b><span>아직 틀리는 개념</span></div></div>`;
  const subs=['전체',...new Set(wrongs.map(w=>w.subject))];
- h+=`<div class="pills">${subs.map(x=>`<button class="pill ${wSubj===x?'on':''}" onclick="wSubj='${esc(x).replace(/'/g,"\\'")}';render()">${esc(x)}</button>`).join('')}</div>`;
+ if(!subs.includes(wSubj))wSubj='전체';
+ h+=`<div class="pills">${subs.map(x=>`<button class="pill ${wSubj===x?'on':''}" onclick="wSubj=${arg(x)};render()">${esc(x)}</button>`).join('')}</div>`;
  const shown=active.filter(w=>wSubj==='전체'||w.subject===wSubj);
- if(!shown.length)h+='<div class="card mut">아직 오답이 없어요. 문제를 풀면 틀린 개념이 여기에 쌓여요.</div>';
+ const shownMastered=mastered.filter(w=>wSubj==='전체'||w.subject===wSubj);
+ if(!shown.length&&!shownMastered.length)h+='<div class="card mut">아직 오답이 없어요. 문제를 풀면 틀린 개념이 여기에 쌓여요.</div>';
  const bySubj={};shown.forEach(w=>{(bySubj[w.subject]=bySubj[w.subject]||[]).push(w)});
+ shownMastered.forEach(w=>{bySubj[w.subject]=bySubj[w.subject]||[]});
  Object.entries(bySubj).forEach(([subj,list])=>{
   h+=`<div class="card"><div class="sethead"><b>${esc(subj)}</b><span class="badge">${list.length}개 주제</span></div>
   ${list.sort((a,b)=>b.count-a.count).map(w=>`<div class="acc">
@@ -595,11 +700,12 @@ function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
   ${mastered.filter(w=>w.subject===subj).length?`<button class="small" style="margin-top:8px" onclick="const b=this.nextElementSibling;b.style.display=b.style.display==='none'?'':'none'">극복한 개념 ${mastered.filter(w=>w.subject===subj).length}개 ▾</button>
    <div style="display:none">${mastered.filter(w=>w.subject===subj).map(w=>`<div class="mut" style="padding:5px 2px">✓ ${esc(w.concept)} <span>(${w.count}회 틀렸었어요)</span></div>`).join('')}</div>`:''}
   <label class="fl">${esc(subj)} 내 메모</label>
-  <div class="rowflex"><input type="text" id="note-${esc(subj)}" value="${esc(notes[subj]||'')}" placeholder="과목 메모">
-  <button onclick="notes['${esc(subj).replace(/'/g,"\\'")}']=document.getElementById('note-${esc(subj)}').value;persist();toast('메모가 저장됐어요')">저장</button></div>
+  <div class="rowflex"><input type="text" value="${esc(notes[subj]||'')}" placeholder="과목 메모">
+  <button onclick="saveSubjectNote(${arg(subj)},this)">저장</button></div>
   </div>`});
  return h}
-function saveWrongMemo(id){const w=wrongs.find(x=>x.id===id);w.memo=$('memo-'+id).value;persist();toast('메모가 저장됐어요');render()}
+function saveSubjectNote(subj,btn){notes[subj]=btn.parentElement.querySelector('input').value;persist();toast('메모가 저장됐어요')}
+function saveWrongMemo(id){const w=wrongs.find(x=>x.id===id);if(!w)return;w.memo=$('memo-'+id).value;persist();toast('메모가 저장됐어요');const y=window.scrollY;render();window.scrollTo(0,y)}
 const PROMPTS={single:`첨부한 자료 내용으로 [과목명] 5지선다 문제 N개를 만들어줘.
 자료에 있는 내용만 근거로 하고, 자료에 없는 내용은 넣지 마. 자료에서 강조 표시(별표·형광펜·굵은 글씨)된 항목을 우선 출제해줘.
 규칙: 5지선다, 선지에 괄호 넣지 마. 선지는 짧은 한 문장(20~35자)으로 길이를 비슷하게, 정답만 길거나 구체적으로 쓰지 마. 다섯 선지 형식·동사 형태 통일. 오답은 같은 범주에서 개념·위치 바꿔치기, 방향 뒤집기, 그 상황에 맞지 않는 그럴듯한 선택지로 헷갈리게. 정답 번호 고르게 분산. 만든 뒤 스스로 검수해서 정답 오류, 선지 길이 쏠림, 중복을 고쳐줘.
@@ -646,7 +752,7 @@ function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).fi
  <div class="card"><button class="small" style="font-size:15px;font-weight:700;color:var(--ink);padding:0" onclick="const b=$('manual');b.style.display=b.style.display==='none'?'':'none'">직접 문제 추가하기 ▾</button>
   <div id="manual" style="display:none">
    <label class="fl">넣을 세트</label>
-   <select id="man-set">${sets.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}<option value="">새 세트 (위 이름·과목 사용)</option></select>
+   <select id="man-set">${sets.filter(s=>!s.wrongSet).map(s=>`<option value="${s.id}">${esc(s.name)}${s.archived?' (보관 중)':''}</option>`).join('')}<option value="">새 세트 (위 이름·과목 사용)</option></select>
    <label class="fl">사례 (있으면)</label><textarea id="man-case" style="min-height:70px"></textarea>
    <label class="fl">질문</label><textarea id="man-q" style="min-height:70px"></textarea>
    ${[1,2,3,4,5].map(n=>`<label class="fl">선지 ${n}</label><input type="text" id="man-c${n}">`).join('')}
@@ -656,10 +762,13 @@ function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).fi
    <label class="fl">개념</label><input type="text" id="man-concept">
    <button class="dark bigbtn" style="margin-top:14px" onclick="addManual()">문제 추가</button>
   </div></div>`}
-function copyPrompt(){navigator.clipboard?.writeText(PROMPTS[promptKind]).then(()=>toast('프롬프트가 복사됐어요'),()=>toast('복사가 안 됐어요'))}
-function parseQuestions(text){const d=JSON.parse(text);const arr=Array.isArray(d)?d:d.questions;
+async function copyPrompt(){try{await navigator.clipboard.writeText(PROMPTS[promptKind]);toast('프롬프트가 복사됐어요')}
+ catch(e){const ta=document.createElement('textarea');ta.value=PROMPTS[promptKind];document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand('copy')}catch(_){}
+  ta.remove();toast(ok?'프롬프트가 복사됐어요':'복사가 안 됐어요')}}
+function parseQuestions(text){const d=parseJsonLoose(text);const arr=Array.isArray(d)?d:d.questions;
  if(!Array.isArray(arr))throw new Error('형식 오류');
- return arr.filter(q=>q&&q.question&&Array.isArray(q.choices)&&(q.answer||q.answers))}
+ return normalizeQuestions(arr)}
 function countJson(){try{const n=parseQuestions($('add-json').value).length;
  $('add-count').textContent=n+'문제를 읽었어요'}catch(e){$('add-count').textContent=$('add-json').value.trim()?'JSON 형식을 확인해 주세요':''}}
 function importQuestions(){let qs;try{qs=parseQuestions($('add-json').value)}catch(e){toast('JSON 형식이 아니에요');return}
@@ -668,13 +777,15 @@ function importQuestions(){let qs;try{qs=parseQuestions($('add-json').value)}cat
  if(subj!=='기타'&&!subjects.includes(subj))subjects.push(subj);
  sets.push({id:uid(),name,subject:subj,questions:qs,archived:false});persist();
  toast(name+' '+qs.length+'문제가 등록됐어요');tab='sets';subjFilter='전체';render();window.scrollTo(0,0)}
-function addManual(){const q={question:$('man-q').value.trim(),
- choices:[1,2,3,4,5].map(n=>$('man-c'+n).value.trim()).filter(Boolean),
+function addManual(){const raw=[1,2,3,4,5].map(n=>$('man-c'+n).value.trim());
+ while(raw.length&&!raw[raw.length-1])raw.pop();/* 뒤 빈 선지만 줄이고 중간 빈칸은 정답 번호가 밀리므로 막음 */
+ const q={question:$('man-q').value.trim(),choices:raw,
  answer:+$('man-a').value,explanation:$('man-e').value.trim(),concept:$('man-concept').value.trim()};
  const cs=$('man-case').value.trim();if(cs)q.caseStem=cs;
- if(!q.question||q.choices.length<2){toast('질문과 선지를 적어주세요');return}
+ if(!q.question||q.choices.length<2||q.choices.some(c=>!c)){toast('질문과 선지를 빈칸 없이 적어주세요');return}
+ if(q.answer>q.choices.length){toast('정답 번호가 선지 수보다 커요');return}
  const sid=$('man-set').value;
- if(sid){sets.find(s=>s.id===sid).questions.push(q)}
+ if(sid){const s=sets.find(s=>s.id===sid);if(!s){toast('세트를 찾지 못했어요');return}s.questions.push(q)}
  else{const name=$('add-name').value.trim()||'새 세트';const subj=$('add-subj').value.trim()||'기타';
   if(subj!=='기타'&&!subjects.includes(subj))subjects.push(subj);
   sets.push({id:uid(),name,subject:subj,questions:[q],archived:false})}
@@ -706,13 +817,15 @@ function vDeck(){if(studyDeck)return vStudy();
 function createDeck(){const name=$('deck-name').value.trim();if(!name){toast('덱 이름을 적어주세요');return}
  decks.push({id:uid(),name,cards:[]});persist();render();toast(name+' 덱이 만들어졌어요')}
 function importDeck(text,name){let cards=[];
- try{if(name.endsWith('.json')){const d=JSON.parse(text);const arr=Array.isArray(d)?d:d.cards;
-   cards=arr.map(c=>({front:c.front||c.word||c[0]||'',back:c.back||c.meaning||c[1]||'',extra:c.extra||''}))}
+ try{if(name.toLowerCase().endsWith('.json')){const d=parseJsonLoose(text);const arr=Array.isArray(d)?d:d.cards;
+   if(!Array.isArray(arr))throw 0;
+   cards=arr.map(c=>Array.isArray(c)?{front:c[0]||'',back:c[1]||'',extra:c[2]||''}
+    :{front:c?.front||c?.word||'',back:c?.back||c?.meaning||'',extra:c?.extra||''})}
   else cards=text.split(/\r?\n/).filter(l=>l.trim()).map(l=>{
    const p=l.includes('\t')?l.split('\t'):l.split(',');
    return{front:(p[0]||'').trim(),back:(p[1]||'').trim(),extra:(p.slice(2).join(',')||'').trim()}})}
  catch(e){toast('덱 파일을 읽지 못했어요');return}
- cards=cards.filter(c=>c.front).map(c=>({id:uid(),due:0,seen:false,step:0,good:30,easy:60,...c}));
+ cards=cards.map(normalizeCard).filter(Boolean);
  if(!cards.length){toast('읽은 카드가 없어요');return}
  decks.push({id:uid(),name:name.replace(/\.[^.]+$/,''),cards});persist();
  toast(cards.length+'장 덱이 등록됐어요');render()}
@@ -748,10 +861,10 @@ function addCard(id){const d=decks.find(x=>x.id===id);const front=$('card-front'
  if(!front){toast('앞면을 적어주세요');return}
  d.cards.push({id:uid(),front,back:$('card-back').value.trim(),extra:'',due:0,seen:false,step:0,good:30,easy:60});
  persist();render();toast('카드가 추가됐어요')}
-function editCard(cid){const d=decks.find(x=>x.id===deckId);const c=d.cards.find(x=>x.id===cid);
- const f=prompt('앞면',c.front);if(f==null)return;const b=prompt('뒷면',c.back);if(b==null)return;
- c.front=f;c.back=b;persist();render()}
-function deleteCard(cid){const d=decks.find(x=>x.id===deckId);d.cards=d.cards.filter(x=>x.id!==cid);persist();render()}
+function editCard(cid){const d=decks.find(x=>x.id===deckId);const c=d?.cards.find(x=>x.id===cid);if(!c)return;
+ const f=prompt('앞면',c.front);if(f==null||!f.trim())return;const b=prompt('뒷면',c.back);if(b==null)return;
+ c.front=f.trim();c.back=b;persist();render()}
+function deleteCard(cid){const d=decks.find(x=>x.id===deckId);if(!d)return;d.cards=d.cards.filter(x=>x.id!==cid);persist();render()}
 function resetDeck(id){if(!confirm('이 덱 진도를 초기화할까요?'))return;
  decks.find(x=>x.id===id).cards.forEach(c=>{c.due=0;c.seen=false;c.step=0;c.good=30;c.easy=60});
  persist();render();toast('진도가 초기화됐어요')}
@@ -760,7 +873,7 @@ function deleteDeck(id){const d=decks.find(x=>x.id===id);if(!confirm(`'${d.name}
 function nextCard(){const now=Date.now();
  const due=studyDeck.cards.filter(c=>c.due<=now).sort((a,b)=>a.due-b.due);
  studyCard=due[0]||null;flipped=false}
-const fmtMin=m=>m<60?m+'m':m<1440?(m/60)+'h':(m/1440)+'d';
+const fmtMin=m=>{m=Number(m)>0?Number(m):30;return m<60?m+'m':m<1440?(m/60)+'h':(m/1440)+'d'};
 function vStudy(){const d=studyDeck,c=deckCounts(d);
  let h=`<div class="sethead"><button onclick="studyDeck=null;render()">← 덱 목록</button>
  <b>${esc(d.name)}</b><span style="font-size:13px;font-weight:700">
@@ -785,15 +898,20 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
   <button class="g3" onclick="gradeCard(3)"><small>${fmtMin(card.easy)}</small><b>Easy</b></button></div>`;
  return h}
 function flipCard(){if(!flipped){flipped=true;render()}}
-function gradeCard(g){const c=studyCard;const mins=[5,10,c.good,c.easy][g];
- c.due=Date.now()+mins*60000;c.seen=true;if(g>=2)c.step=1;
+function gradeCard(g){const c=studyCard;if(!c)return;
+ c.good=Number(c.good)>0?Number(c.good):30;c.easy=Number(c.easy)>0?Number(c.easy):60;
+ const mins=[5,10,c.good,c.easy][g];
+ c.due=Date.now()+mins*60000;c.seen=true;c.step=g>=2?1:0;
  if(g===2)c.good*=2;if(g===3)c.easy*=2;
  persist();nextCard();render()}
 document.addEventListener('keydown',e=>{if(!studyDeck||tab!=='deck')return;
+ if($('mypanel').classList.contains('open')||$('sheetroot').innerHTML||$('quiz').classList.contains('on'))return;
+ if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||''))return;
  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();flipCard()}
  if(flipped&&['1','2','3','4'].includes(e.key))gradeCard(+e.key-1)});
 let scrollSaveT;window.addEventListener('scroll',()=>{clearTimeout(scrollSaveT);
- scrollSaveT=setTimeout(()=>{openWeeks.forEach(k=>weekPos[k]=window.scrollY)},150)},{passive:true});
+ scrollSaveT=setTimeout(()=>{if(tab==='concept'&&lastWeekOpened&&openWeeks.has(lastWeekOpened))
+  weekPos[lastWeekOpened]=window.scrollY},150)},{passive:true});
 window.addEventListener('resize',positionUnderline);
 
 /* ===== Google 로그인 + 계정별 클라우드 저장 (Firebase Auth + Firestore) ===== */
@@ -815,8 +933,8 @@ async function initFirebase(){if(!configReady){renderAuth();return}authBusy=true
   onAuthStateChanged(fbAuth,async user=>{
    currentUser=user;authBusy=false;
    if(user){await loadCloudState(user)}else{applyState({});}
-   if(importPendingShared(true)&&user)pendingShared=null;
-   if(importPendingSharedDeck(true)&&user)pendingSharedDeck=null;
+   if(importPendingShared(true)){tab='sets';if(user)pendingShared=null}
+   if(importPendingSharedDeck(true)){tab='deck';if(user)pendingSharedDeck=null}
    renderAuth();render();
   });
  }catch(e){authBusy=false;renderAuth();toast('로그인 연결에 실패했어요')}}
@@ -836,14 +954,20 @@ async function saveCloudNow(){if(!currentUser||!fbDb)return;const {doc,setDoc,se
 async function googleLogin(){if(!fbAuth){toast('로그인 준비 중이에요');return}
  const {GoogleAuthProvider,signInWithPopup,signInWithRedirect}=window._fb;const provider=new GoogleAuthProvider();
  try{await signInWithPopup(fbAuth,provider)}
- catch(e){if(['auth/popup-blocked','auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(e.code)){await signInWithRedirect(fbAuth,provider)}
-  else toast('로그인에 실패했어요')}}
+ catch(e){if(e.code==='auth/popup-blocked'){await signInWithRedirect(fbAuth,provider)}
+  else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')toast('로그인에 실패했어요')}}
 async function googleLogout(){if(!fbAuth)return;await saveCloudNow();await window._fb.signOut(fbAuth);toast('로그아웃했어요')}
 window.addEventListener('beforeunload',()=>{if(currentUser)saveCloudNow()});
-(async()=>{pendingShared=await parseShared();pendingSharedDeck=await parseSharedDeck();let ch=false;if(pendingShared&&importPendingShared(true))ch=true;if(pendingSharedDeck&&importPendingSharedDeck(true)){ch=true;tab='deck'}if(ch)render()})();
+async function handleSharedHash(){pendingShared=await parseShared();pendingSharedDeck=await parseSharedDeck();
+ let ch=false;
+ if(pendingShared&&importPendingShared(true)){ch=true;tab='sets';if(currentUser)pendingShared=null}
+ if(pendingSharedDeck&&importPendingSharedDeck(true)){ch=true;tab='deck';if(currentUser)pendingSharedDeck=null}
+ if(ch)render()}
+handleSharedHash();
+window.addEventListener('hashchange',handleSharedHash);
 /* ===== 마이탭 패널 ===== */
 function myStats(){const base=sets.filter(s=>!s.archived&&!s.wrongSet);
- if(!lifetime)lifetime=seedLifetime();
+ lifetime=lifetime?normalizeLifetime(lifetime):seedLifetime();
  let total=0;const bySubj={};
  base.forEach(s=>{const st=setStats(s);total+=st.total;
   const k=s.subject||'기타';bySubj[k]=bySubj[k]||{done:0,total:0,ok:0};bySubj[k].total+=st.total});
@@ -851,8 +975,8 @@ function myStats(){const base=sets.filter(s=>!s.archived&&!s.wrongSet);
  const done=lifetime.done||0,ok=lifetime.ok||0;
  return{done,ok,total,rate:done?Math.round(ok/done*100):0,bySubj}}
 function resetLifetime(){if(!confirm('지금까지 푼 문제 누적 기록을 초기화할까요? 세트와 풀이 기록은 그대로 남아요.'))return;
- lifetime={done:0,ok:0,bySubj:{}};persist();renderMy();loadRanking();toast('누적 기록이 초기화됐어요')}
-function saveNickname(){nickname=$('nickInput').value.trim().slice(0,20);persist();renderAuth();renderMy();loadRanking();
+ lifetime={done:0,ok:0,bySubj:{}};persist();renderMy();updateMyRankRow();setTimeout(loadRanking,1600);toast('누적 기록이 초기화됐어요')}
+function saveNickname(){nickname=$('nickInput').value.trim().slice(0,20);persist();renderAuth();renderMy();updateMyRankRow();setTimeout(loadRanking,1600);
  toast(nickname?'닉네임이 바뀌었어요':'Google 이름으로 표시돼요')}
 function openMy(){rankExpanded=false;rankPage=0;renderMy();$('mypanel').classList.add('open');loadRanking()}
 function closeMy(){$('mypanel').classList.remove('open')}
@@ -880,6 +1004,11 @@ function renderMy(){const ms=myStats();const subs=Object.entries(ms.bySubj);
  <textarea id="ideaText" placeholder="이런 기능 있으면 좋겠어요…"></textarea>
  <button class="dark bigbtn" style="margin-top:10px;width:100%" onclick="sendIdea()">아이디어 보내기</button>`}
 let rankRows=[],rankPage=0,rankExpanded=false;const RANK_PER=10,RANK_PREVIEW=3;
+function updateMyRankRow(){if(!currentUser)return;const ms=myStats();
+ const row=rankRows.find(r=>r.uid===currentUser.uid);
+ if(row){row.name=myName();row.done=ms.done;row.rate=ms.rate}
+ else rankRows.push({uid:currentUser.uid,name:myName(),done:ms.done,rate:ms.rate});
+ rankRows.sort((a,b)=>(Number(b.done)||0)-(Number(a.done)||0));renderRanking()}
 function expandRanking(){if(rankExpanded||rankRows.length<=RANK_PREVIEW)return;rankExpanded=true;rankPage=0;renderRanking()}
 function rankGo(d){const max=Math.max(0,Math.ceil(rankRows.length/RANK_PER)-1);
  rankPage=Math.min(max,Math.max(0,rankPage+d));renderRanking()}
@@ -888,7 +1017,7 @@ function renderRanking(){const el=$('ranklist');if(!el)return;
  rankPage=Math.min(rankPage,pages-1);
  const start=rankExpanded?rankPage*RANK_PER:0;
  const limit=rankExpanded?RANK_PER:RANK_PREVIEW;
- el.innerHTML=rankRows.slice(start,start+limit).map((r,i)=>`<div class="myrow ${currentUser&&r.uid===currentUser.uid?'rankme':''}"><span>${start+i+1}위 · ${esc(r.name||'익명')}${currentUser&&r.uid===currentUser.uid?' (나)':''}</span><span>${r.done||0}문제</span></div>`).join('')
+ el.innerHTML=rankRows.slice(start,start+limit).map((r,i)=>`<div class="myrow ${currentUser&&r.uid===currentUser.uid?'rankme':''}"><span>${start+i+1}위 · ${esc(r.name||'익명')}${currentUser&&r.uid===currentUser.uid?' (나)':''}</span><span>${Number(r.done)||0}문제</span></div>`).join('')
   +(!rankExpanded&&rankRows.length>RANK_PREVIEW?`<div class="mut" style="font-size:13px;text-align:center;padding:8px 0 2px">⋯ 눌러서 전체 순위 보기 (총 ${rankRows.length}명) ▾</div>`:'');
  el.style.cursor=(!rankExpanded&&rankRows.length>RANK_PREVIEW)?'pointer':'default';
  const showPager=rankExpanded&&rankRows.length>RANK_PER;
@@ -900,18 +1029,22 @@ async function loadRanking(){const el=$('ranklist');if(!el)return;
  if(!fbDb){el.innerHTML='<div class="mut" style="font-size:13px">로그인 연결 후 순위가 보여요.</div>';return}
  try{const {collection,getDocs}=window._fb;const snap=await getDocs(collection(fbDb,'publicStats'));
   rankRows=[];snap.forEach(x=>rankRows.push({uid:x.id,...x.data()}));
-  rankRows.sort((a,b)=>(b.done||0)-(a.done||0));
+  rankRows.sort((a,b)=>(Number(b.done)||0)-(Number(a.done)||0));
   if(!rankRows.length){el.innerHTML='<div class="mut" style="font-size:13px">아직 순위에 오른 사람이 없어요. 로그인하고 문제를 풀면 올라가요.</div>';
    const info=$('rankPageInfo');if(info)info.textContent='';const pager=$('rankPager');if(pager)pager.style.display='none';return}
-  rankPage=0;renderRanking()
+  renderRanking()
  }catch(e){el.innerHTML='<div class="mut" style="font-size:13px">순위를 불러오지 못했어요. (공개 통계 규칙 설정이 필요할 수 있어요)</div>'}}
-async function sendIdea(){const t=$('ideaText').value.trim();if(!t){toast('내용을 써주세요');return}
+let ideaBusy=false;
+async function sendIdea(){if(ideaBusy)return;const t=$('ideaText').value.trim();if(!t){toast('내용을 써주세요');return}
  if(!fbDb){toast('로그인 연결 후 보낼 수 있어요');return}
  try{const {collection,addDoc,serverTimestamp}=window._fb;
-  await addDoc(collection(fbDb,'ideas'),{text:t,uid:currentUser?currentUser.uid:null,name:myName(),createdAt:serverTimestamp()});
+  ideaBusy=true;
+  await addDoc(collection(fbDb,'ideas'),{text:t.slice(0,2000),uid:currentUser?currentUser.uid:null,name:myName(),createdAt:serverTimestamp()});
   $('ideaText').value='';toast('아이디어를 보냈어요. 고마워요!')}
  catch(e){toast('보내지 못했어요. (아이디어 규칙 설정이 필요할 수 있어요)')}}
 
+/* sendIdea 종료 시 ideaBusy 해제 보정 */
+const _sendIdea=sendIdea;sendIdea=async()=>{try{await _sendIdea()}finally{ideaBusy=false}};
 initFirebase();
 render();
 </script></body></html>
