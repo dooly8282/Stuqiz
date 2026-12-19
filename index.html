@@ -540,12 +540,9 @@ function vConcepts(){let h=head('시험 직전 회독','개념');
  h+=`<div class="card"><b>개념 JSON 등록</b><p class="mut">subject, topic, title, lines 형식의 JSON 파일을 올리면 개념 카드로 등록돼요.</p>
  <button class="dark" onclick="pickFile('.json',importConcepts)">개념 파일 올리기</button></div>`;
  return h}
-let weekClickT=null;
-function weekClick(e,k){if(weekClickT&&weekClickT.k===k&&Date.now()-weekClickT.t<350){
-   openWeeks.delete(k);weekClickT=null;render();return}
- weekClickT={k,t:Date.now()};
- if(!openWeeks.has(k)){openWeeks.add(k);render();
-  const pos=weekPos[k];if(pos!=null)setTimeout(()=>window.scrollTo(0,pos),30)}}
+function weekClick(e,k){if(openWeeks.has(k)){openWeeks.delete(k);render();return}
+ openWeeks.add(k);render();
+ const pos=weekPos[k];if(pos!=null)setTimeout(()=>window.scrollTo(0,pos),30)}
 function weekFirst(k){delete weekPos[k];openWeeks.add(k);render();
  setTimeout(()=>{const el=document.getElementById('week-'+k);if(el)el.scrollIntoView()},30)}
 function conceptCard(c){const open=!cMemorize||openConcepts.has(c.id);
@@ -872,18 +869,35 @@ function renderMy(){const ms=myStats();const subs=Object.entries(ms.bySubj);
  <div class="mut" style="font-size:12px;margin-top:6px">비워두면 Google 이름으로 보여요.</div>
  <h3>과목별 푼 문제</h3>
  ${subs.length?subs.map(([k,v])=>{const pc=v.total?Math.round(v.done/v.total*100):0;return `<div class="myrow"><span>${esc(k)}</span><span>누적 ${v.done}문제${v.total?` / 현재 ${v.total}문제 · ${pc}%`:''}</span></div><div class="mybar"><i style="width:${Math.min(100,pc)}%"></i></div>`}).join(''):'<div class="mut" style="font-size:13px">아직 세트가 없어요.</div>'}
- <h3>순위 <span class="mut" style="font-size:12px;font-weight:400">푼 문제 수 기준</span></h3>
- <div id="ranklist"><div class="mut" style="font-size:13px">불러오는 중…</div></div>
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+ <h3 style="margin-bottom:0">순위 <span class="mut" style="font-size:12px;font-weight:400">푼 문제 수 기준</span></h3>
+ <div style="display:flex;gap:6px;align-items:center">
+ <button class="small" id="rankPrev" onclick="rankGo(-1)">‹ 이전</button>
+ <span class="mut" id="rankPageInfo" style="font-size:12px"></span>
+ <button class="small" id="rankNext" onclick="rankGo(1)">다음 ›</button></div></div>
+ <div id="ranklist" style="margin-top:10px"><div class="mut" style="font-size:13px">불러오는 중…</div></div>
  <h3>아이디어 보내기</h3>
  <textarea id="ideaText" placeholder="이런 기능 있으면 좋겠어요…"></textarea>
  <button class="dark bigbtn" style="margin-top:10px;width:100%" onclick="sendIdea()">아이디어 보내기</button>`}
+let rankRows=[],rankPage=0;const RANK_PER=10;
+function rankGo(d){const max=Math.max(0,Math.ceil(rankRows.length/RANK_PER)-1);
+ rankPage=Math.min(max,Math.max(0,rankPage+d));renderRanking()}
+function renderRanking(){const el=$('ranklist');if(!el)return;
+ const pages=Math.max(1,Math.ceil(rankRows.length/RANK_PER));
+ rankPage=Math.min(rankPage,pages-1);
+ const start=rankPage*RANK_PER;
+ el.innerHTML=rankRows.slice(start,start+RANK_PER).map((r,i)=>`<div class="myrow ${currentUser&&r.uid===currentUser.uid?'rankme':''}"><span>${start+i+1}위 · ${esc(r.name||'익명')}${currentUser&&r.uid===currentUser.uid?' (나)':''}</span><span>${r.done||0}문제</span></div>`).join('');
+ const info=$('rankPageInfo');if(info)info.textContent=rankRows.length?`${rankPage+1} / ${pages}쪽`:'';
+ const prev=$('rankPrev'),next=$('rankNext');
+ if(prev)prev.disabled=rankPage<=0;if(next)next.disabled=rankPage>=pages-1}
 async function loadRanking(){const el=$('ranklist');if(!el)return;
  if(!fbDb){el.innerHTML='<div class="mut" style="font-size:13px">로그인 연결 후 순위가 보여요.</div>';return}
  try{const {collection,getDocs}=window._fb;const snap=await getDocs(collection(fbDb,'publicStats'));
-  const rows=[];snap.forEach(x=>rows.push({uid:x.id,...x.data()}));
-  rows.sort((a,b)=>(b.done||0)-(a.done||0));
-  if(!rows.length){el.innerHTML='<div class="mut" style="font-size:13px">아직 순위에 오른 사람이 없어요. 로그인하고 문제를 풀면 올라가요.</div>';return}
-  el.innerHTML=rows.slice(0,50).map((r,i)=>`<div class="myrow ${currentUser&&r.uid===currentUser.uid?'rankme':''}"><span>${i+1}위 · ${esc(r.name||'익명')}${currentUser&&r.uid===currentUser.uid?' (나)':''}</span><span>${r.done||0}문제</span></div>`).join('')
+  rankRows=[];snap.forEach(x=>rankRows.push({uid:x.id,...x.data()}));
+  rankRows.sort((a,b)=>(b.done||0)-(a.done||0));
+  if(!rankRows.length){el.innerHTML='<div class="mut" style="font-size:13px">아직 순위에 오른 사람이 없어요. 로그인하고 문제를 풀면 올라가요.</div>';
+   const info=$('rankPageInfo');if(info)info.textContent='';return}
+  rankPage=0;renderRanking()
  }catch(e){el.innerHTML='<div class="mut" style="font-size:13px">순위를 불러오지 못했어요. (공개 통계 규칙 설정이 필요할 수 있어요)</div>'}}
 async function sendIdea(){const t=$('ideaText').value.trim();if(!t){toast('내용을 써주세요');return}
  if(!fbDb){toast('로그인 연결 후 보낼 수 있어요');return}
