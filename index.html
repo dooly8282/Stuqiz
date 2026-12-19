@@ -262,6 +262,7 @@ function setCard(s){const st=setStats(s);const p=prog[s.id]||{};const resume=p.r
   <span class="sp"></span>
   <button class="small" onclick="resetSet('${s.id}')">기록 초기화</button>
   <button class="small" onclick="archiveSet('${s.id}')">${s.archived?'보관 해제':'보관'}</button>
+  <button class="small" onclick="shareSet('${s.id}')">공유</button>
   <button class="small" onclick="deleteSet('${s.id}')">삭제</button>
  </div></div>`}
 function positionUnderline(){const u=$('subjul');if(!u)return;const on=document.querySelector('#subjpills .pill.on');if(!on)return;
@@ -270,6 +271,35 @@ function resetSet(id){if(!confirm('이 세트 풀이 기록을 초기화할까�
 function archiveSet(id){const s=sets.find(x=>x.id===id);s.archived=!s.archived;persist();render()}
 function deleteSet(id){const s=sets.find(x=>x.id===id);if(!confirm(`'${s.name}' 세트를 삭제할까요?`))return;
  sets=sets.filter(x=>x.id!==id);delete prog[id];persist();render();toast('삭제됐어요')}
+
+/* ===== 세트 공유 링크 (URL 해시에 압축해 담음, 서버/규칙 변경 없음) ===== */
+let pendingShared=null;
+const b64url=b=>{let x='';b.forEach(c=>x+=String.fromCharCode(c));return btoa(x).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64url=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const x=atob(t);return Uint8Array.from(x,c=>c.charCodeAt(0))};
+async function gzipBytes(bytes){const cs=new CompressionStream('gzip');const w=cs.writable.getWriter();w.write(bytes);w.close();return new Uint8Array(await new Response(cs.readable).arrayBuffer())}
+async function gunzipBytes(bytes){const ds=new DecompressionStream('gzip');const w=ds.writable.getWriter();w.write(bytes);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+const shareKeyOf=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return 'sh'+h.toString(36)+'_'+t.length};
+async function shareSet(id){const s=sets.find(x=>x.id===id);if(!s)return;
+ const payload=JSON.stringify({n:s.name,s:s.subject||'',q:s.questions});
+ const bytes=new TextEncoder().encode(payload);let frag;
+ try{frag='g.'+b64url(await gzipBytes(bytes))}catch(e){frag='p.'+b64url(bytes)}
+ const url=location.origin+location.pathname+'#s='+frag;
+ try{await navigator.clipboard.writeText(url);toast('공유 링크가 복사됐어요'+(url.length>30000?' (링크가 길어요)':''))}
+ catch(e){const ta=document.createElement('textarea');ta.value=url;document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand('copy')}catch(_){}
+  ta.remove();if(ok)toast('공유 링크가 복사됐어요');else prompt('아래 공유 링크를 복사하세요',url)}}
+async function parseShared(){const m=location.hash.match(/#s=([gp])\.([A-Za-z0-9\-_]+)/);if(!m)return null;
+ try{let bytes=unb64url(m[2]);if(m[1]==='g')bytes=await gunzipBytes(bytes);
+  const d=JSON.parse(new TextDecoder().decode(bytes));
+  if(!d||!Array.isArray(d.q)||!d.q.length)return null;
+  return {name:String(d.n||'공유 세트'),subject:String(d.s||''),questions:d.q,sharedKey:shareKeyOf(m[2])};
+ }catch(e){return null}}
+function importPendingShared(announce){if(!pendingShared)return false;
+ if(sets.some(x=>x.sharedKey===pendingShared.sharedKey))return false;
+ const s={id:uid(),name:pendingShared.name,subject:pendingShared.subject,questions:pendingShared.questions,sharedKey:pendingShared.sharedKey};
+ sets.push(s);if(s.subject&&!subjects.includes(s.subject))subjects.push(s.subject);
+ persist();if(announce)toast(`'${s.name}' 세트 ${s.questions.length}문제가 등록됐어요`);
+ return true}
 let sheet={};
 function openSheet(id,fresh){const s=sets.find(x=>x.id===id);const p=prog[id]||{};
  sheet={id,mode:'practice',shuffle:false,wrongOnly:false,count:0,fresh:!!fresh};
@@ -752,6 +782,7 @@ async function initFirebase(){if(!configReady){renderAuth();return}authBusy=true
   onAuthStateChanged(fbAuth,async user=>{
    currentUser=user;authBusy=false;
    if(user){await loadCloudState(user)}else{applyState({});}
+   if(importPendingShared(true)&&user)pendingShared=null;
    renderAuth();render();
   });
  }catch(e){authBusy=false;renderAuth();toast('로그인 연결에 실패했어요')}}
@@ -774,6 +805,7 @@ async function googleLogin(){if(!fbAuth){toast('로그인 준비 중이에요');
   else toast('로그인에 실패했어요')}}
 async function googleLogout(){if(!fbAuth)return;await saveCloudNow();await window._fb.signOut(fbAuth);toast('로그아웃했어요')}
 window.addEventListener('beforeunload',()=>{if(currentUser)saveCloudNow()});
+(async()=>{pendingShared=await parseShared();if(pendingShared&&importPendingShared(true))render()})();
 initFirebase();
 render();
 </script></body></html>
