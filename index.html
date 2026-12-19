@@ -163,7 +163,11 @@ label.fl{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12
 textarea{min-height:110px;resize:vertical;line-height:1.55}
 .promptbox{background:var(--soft);border-radius:12px;padding:13px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:180px;overflow:auto}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}button:active{transform:none}}
+#authbar{max-width:768px;margin:auto;padding:14px 16px 0;display:flex;justify-content:flex-end;align-items:center;gap:8px}
+#authbar .who{font-size:12.5px;color:var(--mut);font-weight:600}
+#authbar button{padding:7px 14px;font-size:13px}
 </style></head><body>
+<div id="authbar"></div>
 <main id="main"></main>
 <nav id="bottomnav"></nav>
 <div id="quiz"></div>
@@ -171,6 +175,10 @@ textarea{min-height:110px;resize:vertical;line-height:1.55}
 <div id="toast"></div>
 <input type="file" id="filepick" style="display:none">
 <script>
+/* ===== Firebase 설정: 프로젝트 생성 후 아래 값을 실제 값으로 교체 ===== */
+const FIREBASE_CONFIG={apiKey:"AIzaSyAfWclsdhYY3gYUaVmwcOsgIvAFULF4NGg",authDomain:"study-quiz-5def9.firebaseapp.com",projectId:"study-quiz-5def9",storageBucket:"study-quiz-5def9.firebasestorage.app",messagingSenderId:"499913448991",appId:"1:499913448991:web:6253d2d389cbda8917ff2a"};
+const configReady=!FIREBASE_CONFIG.apiKey.includes('REPLACE');
+let currentUser=null,fbAuth=null,fbDb=null,cloudTimer=null,authBusy=false;
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('저장 공간이 부족해요')}};
@@ -178,9 +186,16 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const bold=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let toastT;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2400)}
-let subjects=load('sq2_subjects',[]),sets=load('sq2_sets',[]),concepts=load('sq2_concepts',[]),
- wrongs=load('sq2_wrongs',[]),decks=load('sq2_decks',[]),prog=load('sq2_prog',{}),notes=load('sq2_notes',{});
-const persist=()=>{save('sq2_subjects',subjects);save('sq2_sets',sets);save('sq2_concepts',concepts);save('sq2_wrongs',wrongs);save('sq2_decks',decks);save('sq2_prog',prog);save('sq2_notes',notes)};
+const legacyState={subjects:load('sq2_subjects',[]),sets:load('sq2_sets',[]),concepts:load('sq2_concepts',[]),
+ wrongs:load('sq2_wrongs',[]),decks:load('sq2_decks',[]),prog:load('sq2_prog',{}),notes:load('sq2_notes',{})};
+let subjects=configReady?[]:legacyState.subjects,sets=configReady?[]:legacyState.sets,concepts=configReady?[]:legacyState.concepts,
+ wrongs=configReady?[]:legacyState.wrongs,decks=configReady?[]:legacyState.decks,prog=configReady?{}:legacyState.prog,notes=configReady?{}:legacyState.notes;
+const stateObj=()=>({subjects,sets,concepts,wrongs,decks,prog,notes});
+const applyState=d=>{subjects=d.subjects||[];sets=d.sets||[];concepts=d.concepts||[];wrongs=d.wrongs||[];decks=d.decks||[];prog=d.prog||{};notes=d.notes||{}};
+const stateEmpty=d=>!d||(!d.subjects?.length&&!d.sets?.length&&!d.concepts?.length&&!d.wrongs?.length&&!d.decks?.length&&!Object.keys(d.prog||{}).length);
+const persist=()=>{if(currentUser){const p='sq2_'+currentUser.uid+'_';const d=stateObj();Object.keys(d).forEach(k=>save(p+k,d[k]));scheduleCloudSave()}
+ else if(!configReady){const d=stateObj();Object.keys(d).forEach(k=>save('sq2_'+k,d[k]))}
+ /* 비로그인: 기록 저장 안 함 (메모리에서만 풀기) */};
 let tab='sets',tabDir=1,tabSlide=false,subjFilter='전체',conceptSeg='c',cQuery='',cSubj='전체',cMemorize=false,cStarOnly=false,
  openWeeks=new Set(),weekPos={},openConcepts=new Set(),wSubj='전체',deckId=null,studyDeck=null,studyCard=null,flipped=false,showArchived=false;
 const TABS=[['sets','문제 세트','<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/>'],
@@ -683,5 +698,48 @@ document.addEventListener('keydown',e=>{if(!studyDeck||tab!=='deck')return;
 let scrollSaveT;window.addEventListener('scroll',()=>{clearTimeout(scrollSaveT);
  scrollSaveT=setTimeout(()=>{openWeeks.forEach(k=>weekPos[k]=window.scrollY)},150)},{passive:true});
 window.addEventListener('resize',positionUnderline);
+
+/* ===== Google 로그인 + 계정별 클라우드 저장 (Firebase Auth + Firestore) ===== */
+function renderAuth(){const bar=$('authbar');if(!bar)return;
+ if(!configReady){bar.innerHTML='<span class="who">로그인 준비 중</span>';return}
+ if(authBusy){bar.innerHTML='<span class="who">로그인 확인 중…</span>';return}
+ if(currentUser){bar.innerHTML=`<span class="who">${esc(currentUser.displayName||currentUser.email||'로그인됨')}</span><button onclick="googleLogout()">로그아웃</button>`}
+ else{bar.innerHTML='<span class="who">비로그인 · 기록 저장 안 됨</span><button class="dark" onclick="googleLogin()">Google 로그인</button>'}}
+async function initFirebase(){if(!configReady){renderAuth();return}authBusy=true;renderAuth();
+ try{
+  const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut},
+         {getFirestore,doc,getDoc,setDoc,collection,getDocs,serverTimestamp}]=await Promise.all([
+   import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+   import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
+   import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')]);
+  const app=initializeApp(FIREBASE_CONFIG);fbAuth=getAuth(app);fbDb=getFirestore(app);
+  window._fb={GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,doc,getDoc,setDoc,collection,getDocs,serverTimestamp};
+  await getRedirectResult(fbAuth).catch(()=>{});
+  onAuthStateChanged(fbAuth,async user=>{
+   currentUser=user;authBusy=false;
+   if(user){await loadCloudState(user)}else{applyState({});}
+   renderAuth();render();
+  });
+ }catch(e){authBusy=false;renderAuth();toast('로그인 연결에 실패했어요')}}
+async function loadCloudState(user){const {collection,getDocs}=window._fb;
+ try{const snap=await getDocs(collection(fbDb,'users',user.uid,'state'));
+  if(!snap.empty){const d={};snap.forEach(x=>{try{d[x.id]=JSON.parse(x.data().json)}catch(e){}});applyState(d);persistLocalOnly(user);toast('계정 기록을 불러왔어요');return}
+ }catch(e){toast('기록을 불러오지 못했어요');return}
+ /* 클라우드에 기록이 없으면: 지금 화면(게스트로 푼 것) 또는 기존 로컬 기록을 첫 기록으로 올림 */
+ const seed=!stateEmpty(stateObj())?stateObj():legacyState;
+ if(!stateEmpty(seed)){applyState(seed);await saveCloudNow();toast('기존 기록을 계정에 저장했어요')}}
+function persistLocalOnly(user){const p='sq2_'+user.uid+'_';const d=stateObj();Object.keys(d).forEach(k=>save(p+k,d[k]))}
+function scheduleCloudSave(){clearTimeout(cloudTimer);cloudTimer=setTimeout(saveCloudNow,800)}
+async function saveCloudNow(){if(!currentUser||!fbDb)return;const {doc,setDoc,serverTimestamp}=window._fb;const d=stateObj();
+ try{await Promise.all(Object.keys(d).map(k=>setDoc(doc(fbDb,'users',currentUser.uid,'state',k),{json:JSON.stringify(d[k]),updatedAt:serverTimestamp()})))}
+ catch(e){toast('클라우드 저장에 실패했어요')}}
+async function googleLogin(){if(!fbAuth){toast('로그인 준비 중이에요');return}
+ const {GoogleAuthProvider,signInWithPopup,signInWithRedirect}=window._fb;const provider=new GoogleAuthProvider();
+ try{await signInWithPopup(fbAuth,provider)}
+ catch(e){if(['auth/popup-blocked','auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(e.code)){await signInWithRedirect(fbAuth,provider)}
+  else toast('로그인에 실패했어요')}}
+async function googleLogout(){if(!fbAuth)return;await saveCloudNow();await window._fb.signOut(fbAuth);toast('로그아웃했어요')}
+window.addEventListener('beforeunload',()=>{if(currentUser)saveCloudNow()});
+initFirebase();
 render();
 </script></body></html>
