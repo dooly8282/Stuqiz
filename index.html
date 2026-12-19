@@ -115,9 +115,6 @@ nav button.on{color:var(--ink);font-weight:700}nav button.on svg{stroke-width:2.
 .acc>button{border:0;background:none;width:100%;text-align:left;display:flex;gap:10px;align-items:flex-start;padding:2px;font-size:14.5px;line-height:1.5}
 .acc .ox{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px}
 .ox.o{background:var(--green-soft);color:var(--green)}.ox.x{background:var(--red-soft);color:var(--red)}.ox.d{background:var(--soft);color:var(--mut)}
-.segbar{position:sticky;top:8px;z-index:10;display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:4px;margin-bottom:16px}
-.segbar button{border:0;background:none;padding:10px;font-size:14.5px}
-.segbar button.on{background:var(--ink);color:var(--bg)}
 .searchwrap{position:relative;margin-bottom:12px}
 .searchwrap svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round}
 .searchwrap input{padding-left:40px;border-radius:999px}
@@ -198,18 +195,18 @@ const stateEmpty=d=>!d||(!d.subjects?.length&&!d.sets?.length&&!d.concepts?.leng
 const persist=()=>{if(currentUser){const p='sq2_'+currentUser.uid+'_';const d=stateObj();Object.keys(d).forEach(k=>save(p+k,d[k]));scheduleCloudSave()}
  else if(!configReady){const d=stateObj();Object.keys(d).forEach(k=>save('sq2_'+k,d[k]))}
  /* 비로그인: 기록 저장 안 함 (메모리에서만 풀기) */};
-let tab='sets',tabDir=1,tabSlide=false,subjFilter='전체',conceptSeg='c',cQuery='',cSubj='전체',cMemorize=false,cStarOnly=false,
+let tab='sets',tabDir=1,tabSlide=false,subjFilter='전체',cQuery='',cSubj='전체',cMemorize=false,cStarOnly=false,
  openWeeks=new Set(),weekPos={},openConcepts=new Set(),wSubj='전체',deckId=null,studyDeck=null,studyCard=null,flipped=false,showArchived=false;
 const TABS=[['sets','문제 세트','<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/>'],
-['concept','개념·오답노트','<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>'],
 ['deck','단어 덱','<path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'],
-['retry','오답 재시도','<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'],
+['concept','개념','<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>'],
+['wrongs','오답노트','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>'],
 ['add','문제 추가','<path d="M12 5v14M5 12h14"/>']];
 function renderNav(){$('bottomnav').innerHTML=TABS.map(([k,label,icon])=>`<button class="${tab===k?'on':''}" onclick="goTab('${k}')"><svg viewBox="0 0 24 24">${icon}</svg>${label}</button>`).join('')}
 function goTab(k){if(k===tab)return;tabDir=TABS.findIndex(t=>t[0]===k)>TABS.findIndex(t=>t[0]===tab)?1:-1;tab=k;tabSlide=true;if(k!=='deck'){deckId=null;studyDeck=null}render();window.scrollTo(0,0)}
 function countUp(){document.querySelectorAll('[data-count]').forEach(el=>{const end=+el.dataset.count,suf=el.dataset.suf||'';if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=end+suf;return}const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/550);el.textContent=Math.round(end*(1-Math.pow(1-p,3)))+suf;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
 function render(){renderNav();const m=$('main');
- m.innerHTML=`<div class="view on ${tabSlide?'tabslide':''} ${tabDir<0?'fromL':''}">${{sets:vSets,concept:vConcept,deck:vDeck,retry:vRetry,add:vAdd}[tab]()}</div>`;
+ m.innerHTML=`<div class="view on ${tabSlide?'tabslide':''} ${tabDir<0?'fromL':''}">${{sets:vSets,deck:vDeck,concept:vConcepts,wrongs:vWrongs,add:vAdd}[tab]()}</div>`;
  tabSlide=false;countUp();positionUnderline()}
 function head(eyebrow,title){return `${eyebrow?`<div class="eyebrow">${eyebrow}</div>`:''}<h1>${title}</h1><div class="rule"></div>`}
 function setStats(s){const p=prog[s.id]||{};const ans=p.answers||{};let done=0,ok=0,wrong=0;
@@ -218,10 +215,11 @@ function setStats(s){const p=prog[s.id]||{};const ans=p.answers||{};let done=0,o
  return{done,ok,wrong,rate:done?Math.round(ok/done*100):0,total:s.questions.length,left:s.questions.length-done}}
 const sameAns=(a,key)=>{const arr=Array.isArray(a)?a:[a];return arr.length===key.length&&key.every(k=>arr.includes(k))};
 function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.archived);
- const tot=live.reduce((n,s)=>n+s.questions.length,0);
- let done=0,ok=0,wrong=0;live.forEach(s=>{const st=setStats(s);done+=st.done;ok+=st.ok;wrong+=st.wrong});
+ const base=live.filter(s=>!s.wrongSet);
+ const tot=base.reduce((n,s)=>n+s.questions.length,0);
+ let done=0,ok=0,wrong=0;base.forEach(s=>{const st=setStats(s);done+=st.done;ok+=st.ok;wrong+=st.wrong});
  const rate=done?Math.round(ok/done*100):0;
- const subs=['전체',...subjects.filter(x=>live.some(s=>s.subject===x))];
+ const subs=['전체',...new Set([...subjects,...live.map(s=>s.subject||'기타')].filter(x=>live.some(s=>(s.subject||'기타')===x)))];
  if(!subs.includes(subjFilter))subjFilter='전체';
  const shown=live.filter(s=>subjFilter==='전체'||s.subject===subjFilter);
  let h=head('','공부 퀴즈');
@@ -231,6 +229,8 @@ function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.ar
   <div class="stat"><b data-count="${rate}" data-suf="%">0</b><span>정답률</span></div>
   <div class="stat"><b data-count="${wrong}">0</b><span>오답</span></div></div>`;
  if(live.length){h+=`<div class="pills" id="subjpills">${subs.map(x=>`<button class="pill ${subjFilter===x?'on':''}" data-subj="${esc(x)}" onclick="subjFilter='${esc(x).replace(/'/g,"\\'")}';render()">${esc(x)} ${x==='전체'?live.length:live.filter(s=>s.subject===x).length}</button>`).join('')}<div class="underline" id="subjul"></div></div>`;
+  const wrongSubs=subs.slice(1).map(x=>[x,subjectWrongQuestions(x).length]).filter(([,n])=>n);
+  if(wrongSubs.length)h+=`<div class="card"><b>과목별 오답 다시 풀기</b><div class="mut" style="margin-top:6px">해당 과목에서 틀린 문제만 모아 새 세트로 만들어요.</div><div class="btnrow">${wrongSubs.map(([x,n])=>`<button class="redsoft" onclick="makeSubjectWrongSet('${esc(x).replace(/'/g,"\\'")}')">${esc(x)} 오답 다시 풀기 ${n}</button>`).join('')}</div></div>`;
   h+=shown.map(setCard).join('')||'<div class="card mut">이 과목 세트가 없어요.</div>';
  }else{h+=`<div class="empty"><div class="ic">📚</div><b>아직 세트가 없어요</b>
   <div class="mut">과목을 만들고 문제를 가져오면 여기서 풀 수 있어요.</div>
@@ -252,6 +252,18 @@ function addSubjectRow(){$('subjinputs').insertAdjacentHTML('beforeend',subjectI
 function saveSubjects(){const vals=[...document.querySelectorAll('#subjinputs input')].map(i=>i.value.trim()).filter(Boolean);
  if(!vals.length){toast('과목 이름을 적어주세요');return}
  vals.forEach(v=>{if(!subjects.includes(v))subjects.push(v)});persist();toast(vals.join(', ')+' 과목이 추가됐어요');render()}
+function subjectWrongQuestions(subject){const seen=new Set(),out=[];
+ sets.filter(s=>!s.archived&&!s.wrongSet&&(s.subject||'기타')===subject).forEach(s=>{
+  retryList(s).forEach(i=>{const q=s.questions[i];const k=JSON.stringify([q.question,q.choices,q.caseStem||'']);
+   if(!seen.has(k)){seen.add(k);out.push(JSON.parse(JSON.stringify(q)))}})});
+ return out}
+function makeSubjectWrongSet(subject){const qs=subjectWrongQuestions(subject);
+ if(!qs.length){toast('이 과목 오답이 없어요');return}
+ let s=sets.find(x=>x.wrongSet&&(x.subject||'기타')===subject);
+ if(s){s.name=subject+'-오답 다시 풀기';s.questions=qs;s.archived=false;delete prog[s.id]}
+ else{s={id:uid(),name:subject+'-오답 다시 풀기',subject,questions:qs,wrongSet:true};sets.push(s)}
+ if(subject&&!subjects.includes(subject))subjects.push(subject);
+ subjFilter=subject;persist();render();toast(`'${s.name}' 세트 ${qs.length}문제가 만들어졌어요`)}
 function setCard(s){const st=setStats(s);const p=prog[s.id]||{};const resume=p.resume!=null&&st.done<st.total;
  const wrongLeft=retryList(s).length;
  return `<div class="card"><div class="sethead"><b>${esc(s.name)}</b><span class="badge">${esc(s.subject||'기타')} · ${s.questions.length}문제</span></div>
@@ -384,7 +396,7 @@ function renderQ(dir){const s=Q.set,qi=Q.order[Q.pos],q=s.questions[qi];
  const isCase=!!q.caseStem;
  $('quiz').innerHTML=`
  <div class="qhead"><div class="in">
-  <div class="sethead"><div><b>${esc(s.name)}</b><div class="mut">${Q.retry?'오답 재시도':Q.mode==='practice'?'연습 모드':'시험 모드'} · ${answered}/${Q.order.length} 답함${dunno?` · 모르겠음 ${dunno}`:''}</div></div>
+  <div class="sethead"><div><b>${esc(s.name)}</b><div class="mut">${Q.retry?'오답 다시 풀기':Q.mode==='practice'?'연습 모드':'시험 모드'} · ${answered}/${Q.order.length} 답함${dunno?` · 모르겠음 ${dunno}`:''}</div></div>
   <span class="timer" id="qtimer">${fmtTime(elapsedNow())}</span></div>
   <div class="bar"><i style="width:${Q.order.length?answered/Q.order.length*100:0}%"></i></div>
   ${q.caseStem?`<div class="casebox"><div class="cb"><span class="tag">사례</span>
@@ -464,7 +476,7 @@ function finishQuiz(){const s=Q.set;let ok=0,wrong=0,dun=0,blank=0;const byConce
   <div class="score"><span data-count="${ok}">0</span> / ${graded}</div>
   <div class="mut">정답률 ${rate}% · ${fmtTime(time)} 걸렸어요 · 모르겠음 ${dun}개 · 안 푼 문제 ${blank}개</div></div>
   ${weak.length?`<div class="card"><b>이번에 부족했던 부분</b>${weak.map(([k,n])=>`<div class="rowflex" style="padding:7px 0;border-top:1px solid var(--line)"><span>${esc(k)}</span><span class="badge red" style="flex:none">오답 ${n}개</span></div>`).join('')}
-   <button class="redsoft bigbtn" style="margin-top:10px" onclick="closeQuiz();tab='concept';conceptSeg='w';render()">오답노트 보기</button></div>`:''}
+   <button class="redsoft bigbtn" style="margin-top:10px" onclick="closeQuiz();tab='wrongs';render()">오답노트 보기</button></div>`:''}
   <div class="halfrow">
    ${wrong?`<button class="redsoft" style="padding:14px" onclick="retryFromResult()">오답 다시 풀기</button>`:'<span></span>'}
    <button class="dark" style="padding:14px" onclick="closeQuiz()">세트 목록으로</button>
@@ -473,10 +485,6 @@ function finishQuiz(){const s=Q.set;let ok=0,wrong=0,dun=0,blank=0;const byConce
  </div></div>`;countUp()}
 function retryFromResult(){const id=Q.set.id;closeQuizSilent();startRetry(id)}
 function closeQuizSilent(){clearInterval(timerInt);$('quiz').classList.remove('on');document.body.style.overflow='';Q=null}
-function vConcept(){let h=`<div class="segbar">
- <button class="${conceptSeg==='c'?'on':''}" onclick="conceptSeg='c';render()">개념 ${concepts.length}</button>
- <button class="${conceptSeg==='w'?'on':''}" onclick="conceptSeg='w';render()">오답노트 ${wrongs.filter(w=>!w.mastered).length}</button></div>`;
- return h+(conceptSeg==='c'?vConcepts():vWrongs())}
 function vConcepts(){let h=head('시험 직전 회독','개념');
  h+=`<div class="mut" style="margin:-6px 0 14px">주차별로 접었다 펼치며 외워요. 별표는 헷갈리는 개념 표시예요.</div>
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -566,20 +574,6 @@ function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
   </div>`});
  return h}
 function saveWrongMemo(id){const w=wrongs.find(x=>x.id===id);w.memo=$('memo-'+id).value;persist();toast('메모가 저장됐어요');render()}
-function vRetry(){let h=head('세트별로 틀린 문제만 다시 풀기','오답문항재시도');
- const live=sets.filter(s=>!s.archived);
- const total=live.reduce((n,s)=>n+retryList(s).length,0);
- const withWrong=live.filter(s=>retryList(s).length).length;
- h+=`<div class="mut" style="margin:-6px 0 14px">맞히면 재시도 목록에서 빠지고 오답노트에서 극복한 개념으로 옮겨져요.</div>
- <div class="stats two"><div class="stat"><b data-count="${total}">0</b><span>재시도할 오답</span></div>
- <div class="stat"><b data-count="${withWrong}">0</b><span>오답 있는 세트</span></div></div>`;
- if(!live.length)h+='<div class="card mut">아직 세트가 없어요.</div>';
- h+=live.map(s=>{const n=retryList(s).length;const p=prog[s.id]||{};
-  return `<div class="card"><div class="sethead"><b>${esc(s.name)}</b>
-  ${n?`<span class="badge red">오답 ${n}개</span>`:'<span class="badge green">오답 없음</span>'}</div>
-  <div class="mut" style="margin-top:6px">${esc(s.subject||'기타')} · 전체 ${s.questions.length}문제</div>
-  ${n?`<div class="btnrow"><button class="redsoft" onclick="startRetry('${s.id}')">재시도하기</button></div>`:''}</div>`}).join('');
- return h}
 const PROMPTS={single:`아래 정리본 내용으로 [과목명] 5지선다 문제 N개를 만들어줘.
 정리본이 최우선, 강의안 그다음, 문제집은 스타일만 참고하고 정리본·강의안과 안 겹치는 내용은 제외해. 별표·형광펜 항목 우선.
 규칙: 5지선다, 선지에 괄호 넣지 마. 선지는 짧은 한 문장(20~35자)으로 길이를 비슷하게, 정답만 길거나 구체적으로 쓰지 마. 다섯 선지 형식·동사 형태 통일. 오답은 같은 범주에서 질환·위치 바꿔치기, 방향 뒤집기, 그 질환에 맞지 않는 그럴듯한 간호로 헷갈리게. 정답 번호 고르게 분산. 만든 뒤 스스로 검수해서 정답 오류, 선지 길이 쏠림, 중복을 고쳐줘.
