@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>공부 퀴즈</title>
+<title>Stuqiz</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/BMDOHYEON/subsets/BMDOHYEON-dynamic-subset.css">
 <style>
@@ -248,7 +248,7 @@ function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.ar
  const subs=['전체',...new Set([...subjects,...live.map(s=>s.subject||'기타')].filter(x=>live.some(s=>(s.subject||'기타')===x)))];
  if(!subs.includes(subjFilter))subjFilter='전체';
  const shown=live.filter(s=>subjFilter==='전체'||s.subject===subjFilter);
- let h=head('','공부 퀴즈');
+ let h=head('','Stuqiz');
  h+=`<div class="stats">
   <div class="stat"><b data-count="${tot}">0</b><span>전체 문제</span></div>
   <div class="stat"><b data-count="${done}">0</b><span>푼 문제</span></div>
