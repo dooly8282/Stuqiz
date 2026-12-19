@@ -165,12 +165,29 @@ textarea{min-height:110px;resize:vertical;line-height:1.55}
 #authbar{max-width:768px;margin:auto;padding:14px 16px 0;display:flex;justify-content:flex-end;align-items:center;gap:8px}
 #authbar .who{font-size:12.5px;color:var(--mut);font-weight:600}
 #authbar button{padding:7px 14px;font-size:13px}
+#mypanel{position:fixed;inset:0;z-index:60;pointer-events:none}
+#mypanel .dim{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .3s}
+#mypanel .panel{position:absolute;top:0;right:0;height:100dvh;width:60vw;max-width:420px;background:var(--card);color:var(--ink);box-shadow:-8px 0 30px rgba(0,0,0,.25);transform:translateX(105%);transition:transform .32s cubic-bezier(.2,.8,.25,1);overflow-y:auto;padding:20px 18px 40px;box-sizing:border-box}
+#mypanel.open{pointer-events:auto}
+#mypanel.open .dim{opacity:1}
+#mypanel.open .panel{transform:none}
+#mypanel h2{font-family:'BM DOHYEON',sans-serif;font-size:24px;margin:0 0 4px;letter-spacing:1px}
+#mypanel h3{font-size:15px;margin:22px 0 8px}
+#mypanel .close{position:absolute;top:14px;right:14px;padding:6px 12px}
+.mybig{font-size:34px;font-weight:800}
+.mut{color:var(--mut)}
+.myrow{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.mybar{height:8px;background:var(--soft);border-radius:99px;overflow:hidden;margin:4px 0 10px}
+.mybar>i{display:block;height:100%;background:#1e8e5a;border-radius:99px}
+.rankme{font-weight:800}
+#ideaText{width:100%;box-sizing:border-box}
 </style></head><body>
 <div id="authbar"></div>
 <main id="main"></main>
 <nav id="bottomnav"></nav>
 <div id="quiz"></div>
 <div id="sheetroot"></div>
+<div id="mypanel"><div class="dim" onclick="closeMy()"></div><div class="panel" id="mypanelbody"></div></div>
 <div id="toast"></div>
 <input type="file" id="filepick" style="display:none">
 <script>
@@ -768,17 +785,17 @@ window.addEventListener('resize',positionUnderline);
 function renderAuth(){const bar=$('authbar');if(!bar)return;
  if(!configReady){bar.innerHTML='<span class="who">로그인 준비 중</span>';return}
  if(authBusy){bar.innerHTML='<span class="who">로그인 확인 중…</span>';return}
- if(currentUser){bar.innerHTML=`<span class="who">${esc(currentUser.displayName||currentUser.email||'로그인됨')}</span><button onclick="googleLogout()">로그아웃</button>`}
- else{bar.innerHTML='<span class="who">비로그인 · 기록 저장 안 됨</span><button class="dark" onclick="googleLogin()">Google 로그인</button>'}}
+ if(currentUser){bar.innerHTML=`<span class="who">${esc(currentUser.displayName||currentUser.email||'로그인됨')}</span><button onclick="openMy()">마이탭</button><button onclick="googleLogout()">로그아웃</button>`}
+ else{bar.innerHTML='<span class="who">비로그인 · 기록 저장 안 됨</span><button onclick="openMy()">마이탭</button><button class="dark" onclick="googleLogin()">Google 로그인</button>'}}
 async function initFirebase(){if(!configReady){renderAuth();return}authBusy=true;renderAuth();
  try{
   const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut},
-         {getFirestore,doc,getDoc,setDoc,collection,getDocs,serverTimestamp}]=await Promise.all([
+         {getFirestore,doc,getDoc,setDoc,addDoc,collection,getDocs,serverTimestamp}]=await Promise.all([
    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')]);
   const app=initializeApp(FIREBASE_CONFIG);fbAuth=getAuth(app);fbDb=getFirestore(app);
-  window._fb={GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,doc,getDoc,setDoc,collection,getDocs,serverTimestamp};
+  window._fb={GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,doc,getDoc,setDoc,addDoc,collection,getDocs,serverTimestamp};
   await getRedirectResult(fbAuth).catch(()=>{});
   onAuthStateChanged(fbAuth,async user=>{
    currentUser=user;authBusy=false;
@@ -798,7 +815,8 @@ async function loadCloudState(user){const {collection,getDocs}=window._fb;
 function persistLocalOnly(user){const p='sq2_'+user.uid+'_';const d=stateObj();Object.keys(d).forEach(k=>save(p+k,d[k]))}
 function scheduleCloudSave(){clearTimeout(cloudTimer);cloudTimer=setTimeout(saveCloudNow,800)}
 async function saveCloudNow(){if(!currentUser||!fbDb)return;const {doc,setDoc,serverTimestamp}=window._fb;const d=stateObj();
- try{await Promise.all(Object.keys(d).map(k=>setDoc(doc(fbDb,'users',currentUser.uid,'state',k),{json:JSON.stringify(d[k]),updatedAt:serverTimestamp()})))}
+ try{await Promise.all(Object.keys(d).map(k=>setDoc(doc(fbDb,'users',currentUser.uid,'state',k),{json:JSON.stringify(d[k]),updatedAt:serverTimestamp()})));
+  const ms=myStats();await setDoc(doc(fbDb,'publicStats',currentUser.uid),{name:currentUser.displayName||'익명',done:ms.done,rate:ms.rate,updatedAt:serverTimestamp()}).catch(()=>{})}
  catch(e){toast('클라우드 저장에 실패했어요')}}
 async function googleLogin(){if(!fbAuth){toast('로그인 준비 중이에요');return}
  const {GoogleAuthProvider,signInWithPopup,signInWithRedirect}=window._fb;const provider=new GoogleAuthProvider();
@@ -808,6 +826,42 @@ async function googleLogin(){if(!fbAuth){toast('로그인 준비 중이에요');
 async function googleLogout(){if(!fbAuth)return;await saveCloudNow();await window._fb.signOut(fbAuth);toast('로그아웃했어요')}
 window.addEventListener('beforeunload',()=>{if(currentUser)saveCloudNow()});
 (async()=>{pendingShared=await parseShared();pendingSharedDeck=await parseSharedDeck();let ch=false;if(pendingShared&&importPendingShared(true))ch=true;if(pendingSharedDeck&&importPendingSharedDeck(true)){ch=true;tab='deck'}if(ch)render()})();
+/* ===== 마이탭 패널 ===== */
+function myStats(){const base=sets.filter(s=>!s.archived&&!s.wrongSet);
+ let done=0,ok=0,total=0;const bySubj={};
+ base.forEach(s=>{const st=setStats(s);done+=st.done;ok+=st.ok;total+=st.total;
+  const k=s.subject||'기타';bySubj[k]=bySubj[k]||{done:0,total:0,ok:0};bySubj[k].done+=st.done;bySubj[k].total+=st.total;bySubj[k].ok+=st.ok});
+ return{done,ok,total,rate:done?Math.round(ok/done*100):0,bySubj}}
+function openMy(){renderMy();$('mypanel').classList.add('open');loadRanking()}
+function closeMy(){$('mypanel').classList.remove('open')}
+function renderMy(){const ms=myStats();const subs=Object.entries(ms.bySubj);
+ $('mypanelbody').innerHTML=`<button class="close" onclick="closeMy()">닫기</button>
+ <h2>마이탭</h2><div class="mut" style="font-size:13px">${currentUser?esc(currentUser.displayName||currentUser.email||''): '비로그인 · 로그인하면 기록과 순위가 저장돼요'}</div>
+ <h3>지금까지 푼 문제</h3><div class="mybig">${ms.done}<span style="font-size:16px">문제</span></div>
+ <div class="mut" style="font-size:13px">전체 ${ms.total}문제 중 ${ms.total?Math.round(ms.done/ms.total*100):0}% · 정답률 ${ms.rate}%</div>
+ <div class="mybar"><i style="width:${ms.total?Math.round(ms.done/ms.total*100):0}%"></i></div>
+ <h3>과목별 푼 문제</h3>
+ ${subs.length?subs.map(([k,v])=>{const pc=v.total?Math.round(v.done/v.total*100):0;return `<div class="myrow"><span>${esc(k)}</span><span>${v.done}/${v.total}문제 · ${pc}%</span></div><div class="mybar"><i style="width:${pc}%"></i></div>`}).join(''):'<div class="mut" style="font-size:13px">아직 세트가 없어요.</div>'}
+ <h3>순위 <span class="mut" style="font-size:12px;font-weight:400">푼 문제 수 기준</span></h3>
+ <div id="ranklist"><div class="mut" style="font-size:13px">불러오는 중…</div></div>
+ <h3>아이디어 보내기</h3>
+ <textarea id="ideaText" placeholder="이런 기능 있으면 좋겠어요…"></textarea>
+ <button class="dark bigbtn" style="margin-top:10px;width:100%" onclick="sendIdea()">아이디어 보내기</button>`}
+async function loadRanking(){const el=$('ranklist');if(!el)return;
+ if(!fbDb){el.innerHTML='<div class="mut" style="font-size:13px">로그인 연결 후 순위가 보여요.</div>';return}
+ try{const {collection,getDocs}=window._fb;const snap=await getDocs(collection(fbDb,'publicStats'));
+  const rows=[];snap.forEach(x=>rows.push({uid:x.id,...x.data()}));
+  rows.sort((a,b)=>(b.done||0)-(a.done||0));
+  if(!rows.length){el.innerHTML='<div class="mut" style="font-size:13px">아직 순위에 오른 사람이 없어요. 로그인하고 문제를 풀면 올라가요.</div>';return}
+  el.innerHTML=rows.slice(0,50).map((r,i)=>`<div class="myrow ${currentUser&&r.uid===currentUser.uid?'rankme':''}"><span>${i+1}위 · ${esc(r.name||'익명')}${currentUser&&r.uid===currentUser.uid?' (나)':''}</span><span>${r.done||0}문제</span></div>`).join('')
+ }catch(e){el.innerHTML='<div class="mut" style="font-size:13px">순위를 불러오지 못했어요. (공개 통계 규칙 설정이 필요할 수 있어요)</div>'}}
+async function sendIdea(){const t=$('ideaText').value.trim();if(!t){toast('내용을 써주세요');return}
+ if(!fbDb){toast('로그인 연결 후 보낼 수 있어요');return}
+ try{const {collection,addDoc,serverTimestamp}=window._fb;
+  await addDoc(collection(fbDb,'ideas'),{text:t,uid:currentUser?currentUser.uid:null,name:currentUser?(currentUser.displayName||currentUser.email):'비로그인',createdAt:serverTimestamp()});
+  $('ideaText').value='';toast('아이디어를 보냈어요. 고마워요!')}
+ catch(e){toast('보내지 못했어요. (아이디어 규칙 설정이 필요할 수 있어요)')}}
+
 initFirebase();
 render();
 </script></body></html>
