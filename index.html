@@ -737,6 +737,8 @@ let promptKind='single';
 function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).filter(Boolean)])];
  const step='margin-top:18px;padding-top:16px;border-top:1px solid var(--line)';
  return head('문제 · 단어 · 개념','추가 방법')+`
+ <div class="card"><b style="font-size:18px">AI로 만들어 넣기</b>
+  <div class="mut" style="margin-top:8px;line-height:1.7">문제·단어·개념 모두 같은 방식으로 만들 수 있어요. 아래 양식(프롬프트 또는 예시)을 복사해 본인 자료 파일과 함께 AI에게 주고, <b>“이 자료로 아래 JSON 양식대로 만들어줘”</b>라고 하면 양식에 맞는 JSON을 만들어 줘요. 받은 JSON을 붙여넣거나 파일로 저장해 올리면 바로 등록돼요.</div></div>
  <div class="card"><b style="font-size:18px">문제 넣기</b>
   <div style="margin-top:14px"><b>1. AI한테 문제 만들어 달라고 하기</b>
    <div class="mut" style="margin-top:8px;line-height:1.7">문제 종류를 고르고 프롬프트를 복사해 AI에 붙여넣은 뒤, 공부 자료를 첨부해요. [과목명]과 N을 바꿔 보내면 JSON으로 문제를 만들어 줘요.</div>
@@ -777,7 +779,8 @@ function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).fi
    </div></div></div>
  <div class="card"><b style="font-size:18px">단어 넣기</b>
   <div style="margin-top:14px"><b>1. 단어 파일 준비하기</b>
-   <div class="mut" style="margin-top:8px;line-height:1.7">CSV·TSV·TXT·JSON 파일을 준비해요. CSV·TXT는 한 줄에 <b>앞면,뒷면,추가 설명</b> 순서로 적고, 추가 설명은 없어도 돼요.</div>
+   <div class="mut" style="margin-top:8px;line-height:1.7">CSV·TSV·TXT·JSON 파일을 준비해요. CSV·TXT는 한 줄에 <b>앞면,뒷면,추가 설명</b> 순서로 적고, 추가 설명은 없어도 돼요.<br>
+   AI에게 만들게 하려면 아래 JSON 예시를 복사해 본인 자료 파일과 함께 주고, <b>“이 자료로 아래 JSON 양식대로 단어 카드를 만들어줘”</b>라고 하면 돼요.</div>
    <div class="promptbox" style="margin-top:12px">tachycardia,빈맥,맥박 100회/분 초과
 bradycardia,서맥,맥박 60회/분 미만
 dyspnea,호흡곤란,숨쉬기 힘든 상태</div>
@@ -791,7 +794,8 @@ dyspnea,호흡곤란,숨쉬기 힘든 상태</div>
  <div class="card"><b style="font-size:18px">개념 넣기</b>
   <div style="margin-top:14px"><b>1. 개념 JSON 준비하기</b>
    <div class="mut" style="margin-top:8px;line-height:1.7"><b>subject</b>는 과목, <b>topic</b>은 주차·주제, <b>title</b>은 개념 이름, <b>lines</b>는 카드에 보일 줄들이에요.<br>
-   각 줄은 <b>라벨: 내용</b>으로 적으면 줄바꿈돼도 내용 시작 위치에 맞춰 정렬돼요. 중요한 부분은 **이렇게** 감싸면 굵게 보여요. 헷갈리는 내용은 confusable에 적으면 따로 표시돼요.</div>
+   각 줄은 <b>라벨: 내용</b>으로 적으면 줄바꿈돼도 내용 시작 위치에 맞춰 정렬돼요. 중요한 부분은 **이렇게** 감싸면 굵게 보여요. 헷갈리는 내용은 confusable에 적으면 따로 표시돼요.<br>
+   AI에게 만들게 하려면 아래 예시를 복사해 본인 자료 파일과 함께 주고, <b>“이 자료로 아래 JSON 양식대로 개념 카드를 만들어줘”</b>라고 하면 돼요.</div>
    <div class="promptbox" style="margin-top:12px">[{
   "subject": "성인간호학",
   "topic": "1주차 활력징후",
