@@ -135,7 +135,9 @@ nav button.on{color:var(--ink);font-weight:700}nav button.on svg{stroke-width:2.
 .star{border:0;background:none;font-size:20px;padding:0 2px;color:var(--line);line-height:1}
 .star.on{color:var(--amber)}
 .cline{line-height:1.65;font-size:14.5px;margin:5px 0;white-space:pre-wrap}
-.cline .lab{font-weight:800}
+.cline.labeled{display:flex;align-items:flex-start;gap:.35em}
+.cline .lab{font-weight:800;flex:none}
+.cline .ctext{flex:1;min-width:0}
 .cline.forbid{background:var(--red-soft);border-radius:8px;padding:6px 9px;color:var(--red)}
 @media(prefers-color-scheme:dark){.cline.forbid{background:#3a1f24;color:var(--red)}}
 .confuse{background:var(--amber-soft);border:1px solid var(--border);border-radius:10px;padding:9px 12px;margin-top:9px;font-size:13.5px;line-height:1.55}
@@ -656,7 +658,7 @@ function conceptCard(c){const open=cMemorize?openConcepts.has(c.id):!closedConce
      return `<table class="cmp"><tr>${cells.map(x=>`<td>${bold(x)}</td>`).join('')}</tr></table>`}
    const m=s.match(/^([^:：]{1,12})[:：]\s*(.*)$/s);
    const forbid=m&&m[1].trim()==='금기';
-   return `<div class="cline ${forbid?'forbid':''}">${m?`<span class="lab">${esc(m[1])}:</span> ${bold(m[2])}`:bold(s)}</div>`}).join('');
+   return `<div class="cline ${m?'labeled ':''}${forbid?'forbid':''}">${m?`<span class="lab">${esc(m[1])}:</span><span class="ctext">${bold(m[2])}</span>`:bold(s)}</div>`}).join('');
   if(c.confusable)body+=`<div class="confuse"><b>헷갈림 주의</b><br>${bold(c.confusable)}</div>`;
   body+=`<div style="text-align:right"><button class="small" onclick="deleteConcept('${c.id}')">삭제</button></div>`}
  return `<div class="concept ${cls}"><div class="chead" onclick="toggleConcept('${c.id}')">
