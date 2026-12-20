@@ -880,10 +880,11 @@ function importDeck(text,name){let cards=[];
  if(!cards.length){toast('읽은 카드가 없어요');return}
  decks.push({id:uid(),name:name.replace(/\.[^.]+$/,''),cards});persist();
  toast(cards.length+'장 덱이 등록됐어요');render()}
+function shuffleCards(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}return arr}
 function openDeck(id){studyDeck=decks.find(d=>d.id===id);deckId=null;
- /* 볼 카드: 시간 된 카드 + Again/Hard로 학습 중인 카드(시간 안 돼도 계속) */
+ /* 볼 카드: 시간 된 카드 + Again/Hard로 학습 중인 카드(시간 안 돼도 계속). 순서는 랜덤 */
  const now=Date.now();
- studyQueue=studyDeck?studyDeck.cards.filter(c=>c.due<=now||(c.seen&&!c.step)).sort((a,b)=>a.due-b.due):[];
+ studyQueue=studyDeck?shuffleCards(studyDeck.cards.filter(c=>c.due<=now||(c.seen&&!c.step))):[];
  nextCard();render()}
 function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;return vDeck()}
  const c=deckCounts(d);
@@ -956,9 +957,9 @@ function gradeCard(g){const c=studyCard;if(!c)return;
  const mins=[5,10,c.good,c.easy][g];
  c.due=Date.now()+mins*60000;c.seen=true;c.step=g>=2?1:0;
  if(g===2)c.good*=2;if(g===3)c.easy*=2;
- /* Again/Hard는 덱을 다 봐도 끝나지 않고 뒤로 돌아가 계속 나옴. Good/Easy만 완료 */
+ /* Again/Hard는 덱을 다 봐도 끝나지 않고 랜덤 위치로 돌아가 계속 나옴. Good/Easy만 완료 */
  studyQueue=studyQueue.filter(x=>x!==c);
- if(g<2)studyQueue.push(c);
+ if(g<2)studyQueue.splice(studyQueue.length?1+Math.floor(Math.random()*studyQueue.length):0,0,c);
  persist();nextCard();render()}
 document.addEventListener('keydown',e=>{if(!studyDeck||tab!=='deck')return;
  if($('mypanel').classList.contains('open')||$('sheetroot').innerHTML||$('quiz').classList.contains('on'))return;
