@@ -696,7 +696,7 @@ function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
  const bySubj={};shown.forEach(w=>{(bySubj[w.subject]=bySubj[w.subject]||[]).push(w)});
  shownMastered.forEach(w=>{bySubj[w.subject]=bySubj[w.subject]||[]});
  Object.entries(bySubj).forEach(([subj,list])=>{
-  h+=`<div class="card"><div class="sethead"><b>${esc(subj)}</b><span class="badge">${list.length}개 주제</span></div>
+  h+=`<div class="card"><div class="sethead" style="margin-bottom:16px"><b>${esc(subj)}</b><span class="badge">${list.length}개 주제</span></div>
   ${list.sort((a,b)=>b.count-a.count).map(w=>`<div class="acc">
    <button onclick="const b=this.nextElementSibling;b.style.display=b.style.display==='none'?'':'none'">
     <span style="flex:1"><b>${esc(w.concept)}</b></span><span class="badge red">누적 ${w.count}회</span></button>
