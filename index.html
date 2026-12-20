@@ -798,18 +798,32 @@ dyspnea,호흡곤란,숨쉬기 힘든 상태</div>
  <div class="card"><b style="font-size:18px">개념 넣기</b>
   <div style="margin-top:14px"><b>1. 개념 JSON 준비하기</b>
    <div class="mut" style="margin-top:8px;line-height:1.7"><b>subject</b>는 과목, <b>topic</b>은 주차·주제, <b>title</b>은 개념 이름, <b>lines</b>는 카드에 보일 줄들이에요.<br>
-   각 줄은 <b>라벨: 내용</b>으로 적으면 줄바꿈돼도 내용 시작 위치에 맞춰 정렬돼요. 중요한 부분은 **이렇게** 감싸면 굵게 보여요. 헷갈리는 내용은 confusable에 적으면 따로 표시돼요.<br>
-   AI에게 만들게 하려면 아래 예시를 복사해 본인 자료 파일과 함께 주고, <b>“이 자료로 아래 JSON 양식대로 개념 카드를 만들어줘”</b>라고 하면 돼요.</div>
+   각 줄은 <b>라벨: 내용</b>으로 적으면 줄바꿈돼도 내용 시작 위치에 맞춰 정렬돼요. 중요한 부분은 **이렇게** 감싸면 굵게 보여요. 헷갈리는 내용은 confusable에 적으면 <b>헷갈림 주의</b> 칸으로 따로 표시돼요.<br>
+   제목 옆 표시는 <b>badge</b>에 적어요. 중요 개념은 <b>"badge": "중요", "accent": "key"</b>로 적으면 제목 옆에 중요 표시가 붙고 카드가 노랗게 강조돼요. 주의할 개념은 <b>"badge": "주의", "accent": "danger"</b>로 적으면 제목 옆에 빨간 주의 표시가 붙고 카드가 붉게 강조돼요. 금기 내용은 lines에 <b>금기: 내용</b>으로 적으면 빨간 줄로 표시돼요. badge와 accent는 필요할 때만 넣으면 돼요.<br>
+   AI에게 만들게 하려면 아래 예시를 복사해 본인 자료 파일과 함께 주고, <b>“이 자료로 아래 JSON 양식대로 개념 카드를 만들어줘. 중요한 개념에는 badge 중요와 accent key를, 주의할 개념에는 badge 주의와 accent danger를 넣고, 헷갈리는 내용은 confusable에, 금기는 금기 줄로 넣어줘”</b>라고 하면 돼요.</div>
    <div class="promptbox" style="margin-top:12px">[{
   "subject": "성인간호학",
   "topic": "1주차 활력징후",
   "title": "정상 맥박과 빈맥·서맥",
+  "badge": "중요",
+  "accent": "key",
   "lines": [
     "정상: 성인 안정 시 맥박은 **60~100회/분**이다.",
     "빈맥: **100회/분 초과**이며 발열·통증·탈수·불안에서 나타난다.",
     "서맥: **60회/분 미만**이며 운동선수에서는 정상일 수 있다."
   ],
   "confusable": "빈맥과 서맥의 기준 숫자를 바꿔 외우지 않게 주의해요."
+}, {
+  "subject": "성인간호학",
+  "topic": "1주차 활력징후",
+  "title": "혈압 측정 시 주의",
+  "badge": "주의",
+  "accent": "danger",
+  "lines": [
+    "준비: 측정 전 **5분간 안정**한다.",
+    "금기: 카페인·흡연 후 **30분 이내** 측정은 피한다."
+  ],
+  "confusable": "측정 직전 운동·카페인·흡연은 혈압을 높게 나오게 해요."
 }]</div></div>
   <div style="${step}"><b>2. 파일 올려서 등록하기</b>
    <div class="mut" style="margin-top:8px;line-height:1.7">개념 탭 맨 아래 <b>개념 JSON 등록</b>에서 <b>개념 파일 올리기</b>를 눌러 JSON 파일을 올리면 개념 카드로 등록돼요.</div>
