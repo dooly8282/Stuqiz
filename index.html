@@ -735,59 +735,64 @@ case:`첨부한 자료 내용으로 [과목명] 사례형 문제 N개를 만들�
 형식: [{"caseStem":"긴 사례 지문","question":"질문","choices":["선지1","선지2","선지3","선지4","선지5"],"answer":1,"explanation":"정답 근거와 오답이 왜 틀렸는지","concept":"주제 - 개념명"}]`};
 let promptKind='single';
 function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).filter(Boolean)])];
+ const step='margin-top:18px;padding-top:16px;border-top:1px solid var(--line)';
  return head('문제 · 단어 · 개념','추가 방법')+`
- <div class="card"><b>1. AI에 부탁하기</b>
-  <div class="pills" style="margin-top:12px">
-   ${[['single','5지선다'],['multi','다지선다'],['case','사례 세트']].map(([k,l])=>`<button class="pill ${promptKind===k?'on':''}" onclick="promptKind='${k}';render()">${l}</button>`).join('')}
-  </div>
-  <div class="promptbox">${esc(PROMPTS[promptKind])}</div>
-  <button class="dark bigbtn" style="margin-top:12px" onclick="copyPrompt()">프롬프트 복사</button>
-  <div class="mut" style="margin-top:12px;line-height:1.7"><b>활용 예시</b><br>
-  간호학과 학생이 시험 공부할 때 이렇게 써요.<br>
-  1. 프롬프트를 복사해 Gemini에 붙여넣고, 내가 정리한 성인간호학 정리본 PDF를 첨부해요. 별표·형광펜 표시한 부분이 우선 출제돼요.<br>
-  2. [과목명]을 [성인간호학]으로, N을 30으로 바꿔 "성인간호학 5지선다 문제 30개 만들어줘"라고 보내요. 사례형이 필요하면 위에서 '사례 세트'를 골라 같은 방식으로 해요.<br>
-  3. Gemini가 준 JSON을 복사해 아래 '문제 JSON 붙여넣기' 칸에 붙여넣고, 세트 이름에 '성인-주요개념', 과목에 '성인간호학'을 적어 '세트로 넣기'를 눌러요.<br>
-  4. 문제 세트 탭에서 바로 풀고, 틀린 문제는 오답노트에 자동으로 모여요.</div></div>
- <div class="card"><b>2. 받은 문제 넣기</b>
-  <label class="fl">세트 이름</label><input type="text" id="add-name" placeholder="예: 성인-주요개념">
-  <label class="fl">과목</label>
-  <input type="text" id="add-subj" list="subjlist" placeholder="예: 성인간호학">
-  <datalist id="subjlist">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
-  <label class="fl">문제 JSON 붙여넣기</label>
-  <textarea id="add-json" placeholder='[{"question":"...","choices":[...],"answer":1,"explanation":"...","concept":"..."}]' oninput="countJson()"></textarea>
-  <div class="mut" id="add-count" style="margin:8px 0"></div>
-  <div class="rowflex"><button onclick="pickFile('.json',(t,n)=>{$('add-json').value=t;if(!$('add-name').value)$('add-name').value=n.replace(/\\.json$/,'');countJson()})">JSON 파일 올리기</button>
-  <button class="dark" onclick="importQuestions()">세트로 넣기</button></div></div>
- <div class="card"><button class="small" style="font-size:15px;font-weight:700;color:var(--ink);padding:0" onclick="const b=$('manual');b.style.display=b.style.display==='none'?'':'none'">직접 문제 추가하기 ▾</button>
-  <div id="manual" style="display:none">
-   <label class="fl">넣을 세트</label>
-   <select id="man-set">${sets.filter(s=>!s.wrongSet).map(s=>`<option value="${s.id}">${esc(s.name)}${s.archived?' (보관 중)':''}</option>`).join('')}<option value="">새 세트 (위 이름·과목 사용)</option></select>
-   <label class="fl">사례 (있으면)</label><textarea id="man-case" style="min-height:70px"></textarea>
-   <label class="fl">질문</label><textarea id="man-q" style="min-height:70px"></textarea>
-   ${[1,2,3,4,5].map(n=>`<label class="fl">선지 ${n}</label><input type="text" id="man-c${n}">`).join('')}
-   <label class="fl">정답 번호</label>
-   <select id="man-a">${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select>
-   <label class="fl">해설</label><textarea id="man-e" style="min-height:70px"></textarea>
-   <label class="fl">개념</label><input type="text" id="man-concept">
-   <button class="dark bigbtn" style="margin-top:14px" onclick="addManual()">문제 추가</button>
-  </div></div>
- <div class="card"><b>3. 단어 넣기</b>
-  <div class="mut" style="margin-top:10px;line-height:1.7">
-  단어 덱 탭에서 <b>덱 파일 올려서 만들기</b>를 눌러 CSV·TSV·TXT·JSON 파일을 올리면 바로 덱이 만들어져요. 파일 이름이 덱 이름이 돼요.<br>
-  CSV·TXT는 한 줄에 <b>앞면,뒷면,추가 설명</b> 순서로 적어요. 추가 설명은 없어도 돼요.<br>
-  직접 만들려면 단어 덱 탭에서 새 덱 이름을 적어 덱을 만든 뒤, 덱 관리에서 카드를 하나씩 추가하면 돼요.</div>
-  <div class="promptbox" style="margin-top:12px">tachycardia,빈맥,맥박 100회/분 초과
+ <div class="card"><b style="font-size:18px">문제 넣기</b>
+  <div style="margin-top:14px"><b>1. AI한테 문제 만들어 달라고 하기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">문제 종류를 고르고 프롬프트를 복사해 AI에 붙여넣은 뒤, 공부 자료를 첨부해요. [과목명]과 N을 바꿔 보내면 JSON으로 문제를 만들어 줘요.</div>
+   <div class="pills" style="margin-top:12px">
+    ${[['single','5지선다'],['multi','다지선다'],['case','사례 세트']].map(([k,l])=>`<button class="pill ${promptKind===k?'on':''}" onclick="promptKind='${k}';render()">${l}</button>`).join('')}
+   </div>
+   <div class="promptbox">${esc(PROMPTS[promptKind])}</div>
+   <button class="dark bigbtn" style="margin-top:12px" onclick="copyPrompt()">프롬프트 복사</button>
+   <div class="mut" style="margin-top:12px;line-height:1.7"><b>활용 예시</b><br>
+   1. 프롬프트를 복사해 Gemini에 붙여넣고, 내가 정리한 성인간호학 정리본 PDF를 첨부해요. 별표·형광펜 표시한 부분이 우선 출제돼요.<br>
+   2. [과목명]을 [성인간호학]으로, N을 30으로 바꿔 "성인간호학 5지선다 문제 30개 만들어줘"라고 보내요. 사례형이 필요하면 위에서 '사례 세트'를 골라 같은 방식으로 해요.<br>
+   3. Gemini가 준 JSON을 복사해 아래 2번 칸에 붙여넣어요.</div></div>
+  <div style="${step}"><b>2. 받은 문제 넣기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">세트 이름과 과목을 적고, 받은 JSON을 붙여넣거나 JSON 파일을 올려요. 그다음 '세트로 넣기'를 누르면 문제 세트 탭에서 바로 풀 수 있어요. 틀린 문제는 오답노트에 자동으로 모여요.</div>
+   <label class="fl">세트 이름</label><input type="text" id="add-name" placeholder="예: 성인-주요개념">
+   <label class="fl">과목</label>
+   <input type="text" id="add-subj" list="subjlist" placeholder="예: 성인간호학">
+   <datalist id="subjlist">${subs.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+   <label class="fl">문제 JSON 붙여넣기</label>
+   <textarea id="add-json" placeholder='[{"question":"...","choices":[...],"answer":1,"explanation":"...","concept":"..."}]' oninput="countJson()"></textarea>
+   <div class="mut" id="add-count" style="margin:8px 0"></div>
+   <div class="rowflex"><button onclick="pickFile('.json',(t,n)=>{$('add-json').value=t;if(!$('add-name').value)$('add-name').value=n.replace(/\.json$/,'');countJson()})">JSON 파일 올리기</button>
+   <button class="dark" onclick="importQuestions()">세트로 넣기</button></div></div>
+  <div style="${step}"><b>3. 직접 문제 추가하기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">JSON 없이 한 문제씩 직접 넣을 수도 있어요.</div>
+   <button class="small" style="font-size:15px;font-weight:700;color:var(--ink);padding:0;margin-top:10px" onclick="const b=$('manual');b.style.display=b.style.display==='none'?'':'none'">직접 입력 칸 열기 ▾</button>
+   <div id="manual" style="display:none">
+    <label class="fl">넣을 세트</label>
+    <select id="man-set">${sets.filter(s=>!s.wrongSet).map(s=>`<option value="${s.id}">${esc(s.name)}${s.archived?' (보관 중)':''}</option>`).join('')}<option value="">새 세트 (위 이름·과목 사용)</option></select>
+    <label class="fl">사례 (있으면)</label><textarea id="man-case" style="min-height:70px"></textarea>
+    <label class="fl">질문</label><textarea id="man-q" style="min-height:70px"></textarea>
+    ${[1,2,3,4,5].map(n=>`<label class="fl">선지 ${n}</label><input type="text" id="man-c${n}">`).join('')}
+    <label class="fl">정답 번호</label>
+    <select id="man-a">${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select>
+    <label class="fl">해설</label><textarea id="man-e" style="min-height:70px"></textarea>
+    <label class="fl">개념</label><input type="text" id="man-concept">
+    <button class="dark bigbtn" style="margin-top:14px" onclick="addManual()">문제 추가</button>
+   </div></div></div>
+ <div class="card"><b style="font-size:18px">단어 넣기</b>
+  <div style="margin-top:14px"><b>1. 단어 파일 준비하기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">CSV·TSV·TXT·JSON 파일을 준비해요. CSV·TXT는 한 줄에 <b>앞면,뒷면,추가 설명</b> 순서로 적고, 추가 설명은 없어도 돼요.</div>
+   <div class="promptbox" style="margin-top:12px">tachycardia,빈맥,맥박 100회/분 초과
 bradycardia,서맥,맥박 60회/분 미만
 dyspnea,호흡곤란,숨쉬기 힘든 상태</div>
-  <div class="mut" style="margin-top:10px">JSON으로 만들 때는 이렇게 적어요.</div>
-  <div class="promptbox" style="margin-top:8px">[{"front":"tachycardia","back":"빈맥","extra":"맥박 100회/분 초과"}]</div>
-  <button class="dark bigbtn" style="margin-top:12px" onclick="goTab('deck')">단어 덱으로 가기</button></div>
- <div class="card"><b>4. 개념 넣기</b>
-  <div class="mut" style="margin-top:10px;line-height:1.7">
-  개념 탭 맨 아래 <b>개념 JSON 등록</b>에서 <b>개념 파일 올리기</b>를 눌러 JSON 파일을 올리면 개념 카드로 등록돼요.<br>
-  <b>subject</b>는 과목, <b>topic</b>은 주차·주제, <b>title</b>은 개념 이름, <b>lines</b>는 카드에 보일 줄들이에요.<br>
-  각 줄은 <b>라벨: 내용</b>으로 적으면 줄바꿈돼도 내용 시작 위치에 맞춰 정렬돼요. 중요한 부분은 **이렇게** 감싸면 굵게 보여요. 헷갈리는 내용은 confusable에 적으면 따로 표시돼요.</div>
-  <div class="promptbox" style="margin-top:12px">[{
+   <div class="mut" style="margin-top:10px">JSON으로 만들 때는 이렇게 적어요.</div>
+   <div class="promptbox" style="margin-top:8px">[{"front":"tachycardia","back":"빈맥","extra":"맥박 100회/분 초과"}]</div></div>
+  <div style="${step}"><b>2. 파일 올려서 덱 만들기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">단어 덱 탭에서 <b>덱 파일 올려서 만들기</b>를 눌러 파일을 올리면 바로 덱이 만들어져요. 파일 이름이 덱 이름이 돼요.</div>
+   <button class="dark bigbtn" style="margin-top:12px" onclick="goTab('deck')">단어 덱으로 가기</button></div>
+  <div style="${step}"><b>3. 직접 카드 추가하기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">파일이 없으면 단어 덱 탭에서 새 덱 이름을 적어 덱을 만든 뒤, 덱 관리에서 카드를 하나씩 추가하면 돼요.</div></div></div>
+ <div class="card"><b style="font-size:18px">개념 넣기</b>
+  <div style="margin-top:14px"><b>1. 개념 JSON 준비하기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7"><b>subject</b>는 과목, <b>topic</b>은 주차·주제, <b>title</b>은 개념 이름, <b>lines</b>는 카드에 보일 줄들이에요.<br>
+   각 줄은 <b>라벨: 내용</b>으로 적으면 줄바꿈돼도 내용 시작 위치에 맞춰 정렬돼요. 중요한 부분은 **이렇게** 감싸면 굵게 보여요. 헷갈리는 내용은 confusable에 적으면 따로 표시돼요.</div>
+   <div class="promptbox" style="margin-top:12px">[{
   "subject": "성인간호학",
   "topic": "1주차 활력징후",
   "title": "정상 맥박과 빈맥·서맥",
@@ -797,8 +802,12 @@ dyspnea,호흡곤란,숨쉬기 힘든 상태</div>
     "서맥: **60회/분 미만**이며 운동선수에서는 정상일 수 있다."
   ],
   "confusable": "빈맥과 서맥의 기준 숫자를 바꿔 외우지 않게 주의해요."
-}]</div>
-  <button class="dark bigbtn" style="margin-top:12px" onclick="goTab('concept')">개념으로 가기</button></div>`}
+}]</div></div>
+  <div style="${step}"><b>2. 파일 올려서 등록하기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">개념 탭 맨 아래 <b>개념 JSON 등록</b>에서 <b>개념 파일 올리기</b>를 눌러 JSON 파일을 올리면 개념 카드로 등록돼요.</div>
+   <button class="dark bigbtn" style="margin-top:12px" onclick="goTab('concept')">개념으로 가기</button></div>
+  <div style="${step}"><b>3. 등록 확인하기</b>
+   <div class="mut" style="margin-top:8px;line-height:1.7">개념 탭에서 과목과 주제를 눌러 카드가 들어갔는지 확인해요. 별표를 눌러 중요한 개념만 모아볼 수도 있어요.</div></div></div>`}
 async function copyPrompt(){try{await navigator.clipboard.writeText(PROMPTS[promptKind]);toast('프롬프트가 복사됐어요')}
  catch(e){const ta=document.createElement('textarea');ta.value=PROMPTS[promptKind];document.body.appendChild(ta);ta.select();
   let ok=false;try{ok=document.execCommand('copy')}catch(_){}
