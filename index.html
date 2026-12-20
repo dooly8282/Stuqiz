@@ -46,6 +46,10 @@ nav button.on{color:var(--ink);font-weight:700}nav button.on svg{stroke-width:2.
 .bar i{display:block;height:100%;background:var(--green);border-radius:99px;}
 .btnrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
 .btnrow .sp{flex:1}
+.cardactions{display:flex;justify-content:center;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.movebtn{font-size:24px;font-weight:900;line-height:1;padding:7px 20px}
+.modegrid.three{grid-template-columns:repeat(3,1fr)}
+.modegrid.three .mode{padding:12px 10px}
 .empty{border:1.5px dashed var(--line);border-radius:14px;padding:26px 18px;text-align:center;background:var(--card)}
 .empty .ic{font-size:34px}.empty b{display:block;font-size:17px;margin:8px 0 4px}
 .dashedbtn{width:100%;border-style:dashed;padding:14px;margin-top:10px;border-radius:14px}
@@ -276,7 +280,7 @@ const persist=()=>{if(currentUser){const p='sq2_'+currentUser.uid+'_';const d=st
  else if(!configReady){const d=stateObj();Object.keys(d).forEach(k=>save('sq2_'+k,d[k]))}
  /* 비로그인: 기록 저장 안 함 (메모리에서만 풀기) */};
 let tab='sets',tabDir=1,tabSlide=false,subjFilter='전체',cQuery='',cSubj='전체',cMemorize=false,cStarOnly=false,
- openWeeks=new Set(),weekPos={},openConcepts=new Set(),closedConcepts=new Set(),lastWeekOpened=null,wSubj='전체',deckId=null,studyDeck=null,studyCard=null,flipped=false,showArchived=false;
+ openWeeks=new Set(),weekPos={},openConcepts=new Set(),closedConcepts=new Set(),lastWeekOpened=null,wSubj='전체',deckId=null,studyDeck=null,studyCard=null,studyQueue=[],flipped=false,showArchived=false;
 const TABS=[['sets','문제 세트','<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/>'],
 ['deck','단어 덱','<path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'],
 ['concept','개념','<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>'],
@@ -354,7 +358,8 @@ function setCard(s){const st=setStats(s);const p=prog[s.id]||{};const resume=p.r
   <button class="dark" onclick="openSheet('${s.id}')">${resume?'이어 풀기':'풀기'}</button>
   <button onclick="openSheet('${s.id}',true)">처음부터</button>
   ${wrongLeft?`<button class="redsoft" onclick="startRetry('${s.id}')">오답문항재시도 ${wrongLeft}</button>`:''}
-  <span class="sp"></span>
+ </div>
+ <div class="cardactions">
   <button class="small" onclick="resetSet('${s.id}')">기록 초기화</button>
   <button class="small" onclick="archiveSet('${s.id}')">${s.archived?'보관 해제':'보관'}</button>
   <button class="small" onclick="shareSet('${s.id}')">공유</button>
@@ -428,9 +433,10 @@ function openSheet(id,fresh){const s=sets.find(x=>x.id===id);if(!s)return;const 
  <div class="sethead"><div><h2>${esc(s.name)}</h2><div class="mut">총 ${s.questions.length}문제</div></div>
  <button class="small" style="font-size:18px" onclick="closeSheet()">✕</button></div>
  ${resume?`<div class="resumebox">${p.resume+1}번 문제부터 이어서 풀 수 있어요.<button class="dark bigbtn" style="margin-top:10px" onclick="startQuiz(true)">이어 풀기</button></div>`:''}
- <div class="modegrid">
-  <button class="mode on" id="mode-practice" onclick="sheetMode('practice')"><b>연습 모드</b><span>문제를 풀 때마다 바로 정답과 해설을 봐요</span></button>
-  <button class="mode" id="mode-exam" onclick="sheetMode('exam')"><b>시험 모드</b><span>답안지에 표시하고 마지막에 한 번에 채점해요</span></button>
+ <div class="modegrid three">
+  <button class="mode" id="mode-instant" onclick="sheetMode('instant')"><b>연습 · 바로 확인</b><span>선지를 누르면 바로 정답이 나와요</span></button>
+  <button class="mode on" id="mode-practice" onclick="sheetMode('practice')"><b>연습 · 공개 확인</b><span>선지를 고르고 정답 공개를 눌러 확인해요</span></button>
+  <button class="mode" id="mode-exam" onclick="sheetMode('exam')"><b>시험 모드</b><span>마지막에 한 번에 채점해요</span></button>
  </div>
  <div class="togglerow">문제 순서 섞기<button class="switch" id="tg-shuffle" onclick="sheetToggle('shuffle')"><i></i></button></div>
  <div class="togglerow">틀린 문제만<button class="switch" id="tg-wrongOnly" onclick="sheetToggle('wrongOnly')"><i></i></button></div>
@@ -438,7 +444,7 @@ function openSheet(id,fresh){const s=sets.find(x=>x.id===id);if(!s)return;const 
  <div class="countpills">${[0,10,20,30].map(n=>`<button class="pill ${n===0?'on':''}" data-count="${n}" onclick="sheetCount(${n})">${n===0?'전체':n}</button>`).join('')}</div>
  <button class="dark bigbtn" id="startbtn" onclick="startQuiz(false)"></button>
  </div></div>`;sheetRefresh()}
-function sheetMode(m){sheet.mode=m;$('mode-practice').classList.toggle('on',m==='practice');$('mode-exam').classList.toggle('on',m==='exam')}
+function sheetMode(m){sheet.mode=m;['instant','practice','exam'].forEach(k=>$('mode-'+k).classList.toggle('on',k===m))}
 function sheetToggle(k){sheet[k]=!sheet[k];$('tg-'+k).classList.toggle('on',sheet[k]);sheetRefresh()}
 function sheetCount(n){sheet.count=n;document.querySelectorAll('[data-count]').forEach(b=>b.classList.toggle('on',+b.dataset.count===n));sheetRefresh()}
 function sheetList(applyCount=true){const s=sets.find(x=>x.id===sheet.id);if(!s)return[];let idx=s.questions.map((q,i)=>i);
@@ -449,18 +455,18 @@ function sheetRefresh(){const n=sheetList().length;$('startbtn').textContent=n?n
 function closeSheet(){$('sheetroot').innerHTML=''}
 let Q=null,timerInt=null;
 function startQuiz(resume){const s=sets.find(x=>x.id===sheet.id);if(!s)return;const p=prog[s.id]||(prog[s.id]={answers:{}});
- let order,answers={},pos=0,started=Date.now(),elapsed=0,mode=sheet.mode,revealed={};
+ let order,answers={},pos=0,started=Date.now(),elapsed=0,mode=sheet.mode==='exam'?'exam':'practice',instant=sheet.mode==='instant',revealed={};
  if(resume&&Array.isArray(p.order)&&p.order.length){
   order=p.order.filter(i=>Number.isInteger(i)&&s.questions[i]);
   answers=p.answers||{};revealed=p.revealed||{};
   pos=Math.min(Math.max(0,p.resume||0),Math.max(0,order.length-1));
-  elapsed=p.elapsed||0;mode=p.mode==='exam'?'exam':'practice'}
+  elapsed=p.elapsed||0;mode=p.mode==='exam'?'exam':'practice';instant=mode==='practice'&&!!p.instant}
  else{order=sheetList(false);
   if(sheet.shuffle)order=order.map(i=>[Math.random(),i]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
   if(sheet.count)order=order.slice(0,sheet.count);
   if(sheet.fresh){p.answers={};p.revealed={};answers={}}else{answers=p.answers||{};revealed=p.revealed||{}}}
  if(!order.length){toast('풀 문제가 없어요');return}
- Q={set:s,mode,order,answers,pos,started,elapsed,revealed,retry:false,
+ Q={set:s,mode,instant,order,answers,pos,started,elapsed,revealed,retry:false,
   lifetimeCounted:{},wrongRecorded:{},finished:false,caseHidden:false};
  order.forEach(qi=>{if(!revealed[qi])return;const a=answers[qi],q=s.questions[qi];
   if(mode==='practice')Q.lifetimeCounted[qi]=1;
@@ -468,7 +474,7 @@ function startQuiz(resume){const s=sets.find(x=>x.id===sheet.id);if(!s)return;co
  closeSheet();openQuiz()}
 function startRetry(id){const s=sets.find(x=>x.id===id);if(!s)return;const list=retryList(s);
  if(!list.length){toast('재시도할 오답이 없어요');return}
- Q={set:s,mode:'practice',order:list,answers:{},pos:0,started:Date.now(),elapsed:0,revealed:{},retry:true,
+ Q={set:s,mode:'practice',instant:false,order:list,answers:{},pos:0,started:Date.now(),elapsed:0,revealed:{},retry:true,
   lifetimeCounted:{},wrongRecorded:{},finished:false,caseHidden:false};openQuiz()}
 function retryList(s){const p=prog[s.id]||{};const ans=p.answers||{};
  return s.questions.map((q,i)=>i).filter(i=>{const a=ans[i];return a!=null&&(a==='dunno'||!sameAns(a,s.questions[i].answers||[s.questions[i].answer]))})}
@@ -484,7 +490,7 @@ function saveProgress(){if(!Q)return;
    if(a!=null&&a!=='dunno'&&sameAns(a,q.answers||[q.answer]))p.answers[qi]=a});
   persist();return}
  const p=prog[Q.set.id]||(prog[Q.set.id]={});
- p.answers=Q.answers;p.revealed=Q.revealed;p.elapsed=elapsedNow();p.mode=Q.mode;
+ p.answers=Q.answers;p.revealed=Q.revealed;p.elapsed=elapsedNow();p.mode=Q.mode;p.instant=!!Q.instant;
  if(Q.finished){delete p.order;delete p.resume}
  else{p.order=Q.order;p.resume=Q.pos}
  persist()}
@@ -500,7 +506,7 @@ function renderQ(dir){const prevScroll=dir===0?($('qscroll')?.scrollTop||0):0;
  const isCase=!!q.caseStem;
  $('quiz').innerHTML=`
  <div class="qhead"><div class="in">
-  <div class="sethead"><div><b>${esc(s.name)}</b><div class="mut">${Q.retry?'오답 다시 풀기':Q.mode==='practice'?'연습 모드':'시험 모드'} · ${answered}/${Q.order.length} 답함${dunno?` · 모르겠음 ${dunno}`:''}</div></div>
+  <div class="sethead"><div><b>${esc(s.name)}</b><div class="mut">${Q.retry?'오답 다시 풀기':Q.mode==='practice'?(Q.instant?'연습 모드 · 바로 확인':'연습 모드 · 공개 확인'):'시험 모드'} · ${answered}/${Q.order.length} 답함${dunno?` · 모르겠음 ${dunno}`:''}</div></div>
   <span class="timer" id="qtimer">${fmtTime(elapsedNow())}</span></div>
   <div class="bar"><i style="width:${Q.order.length?answered/Q.order.length*100:0}%"></i></div>
   ${q.caseStem?`<div class="casebox"><div class="cb"><span class="tag">사례</span>
@@ -524,13 +530,13 @@ function renderQ(dir){const prevScroll=dir===0?($('qscroll')?.scrollTop||0):0;
   ${revealed&&picked!=='dunno'?`<div class="exp ${sameAns(picked,key)?'ok':'no'}"><b class="t">${sameAns(picked,key)?'정답이에요 ✓':'틀렸어요 ✕'} · 정답: ${key.map(k=>CIRC[k-1]+' '+esc(q.choices[k-1])).join(', ')}</b>${q.concept?`핵심 개념: ${esc(q.concept)}\n`:''}${esc(q.explanation||'')}</div>`:''}
   <div class="movearea">
    <div class="moverow">
-    <button onclick="moveQ(-1)" ${Q.pos===0?'disabled style="opacity:.4"':''}>← 이전 문제</button>
+    <button class="movebtn" aria-label="이전 문제" onclick="moveQ(-1)" ${Q.pos===0?'disabled style="opacity:.4"':''}>‹</button>
     <button class="mid" onclick="const g=$('numgrid');g.style.display=g.style.display==='none'?'flex':'none'">${Q.pos+1} / ${Q.order.length} · 번호로 이동 ▾</button>
-    <button onclick="moveQ(1)" ${Q.pos>=Q.order.length-1?'disabled style="opacity:.4"':''}>다음 문제 →</button>
+    <button class="movebtn" aria-label="다음 문제" onclick="moveQ(1)" ${Q.pos>=Q.order.length-1?'disabled style="opacity:.4"':''}>›</button>
    </div>
    <div class="numgrid" id="numgrid" style="display:none">${Q.order.map((oi,i)=>{
     const a=Q.answers[oi];return `<button class="${i===Q.pos?'cur':a==='dunno'?'dun':a!=null?'ans':''}" onclick="jumpQ(${i})">${i+1}</button>`}).join('')}</div>
-   ${Q.mode==='practice'&&!revealed&&picked!=null&&picked!=='dunno'?`<button class="dark bigbtn" onclick="reveal()">정답 확인</button>`:''}
+   ${Q.mode==='practice'&&!revealed&&picked!=null&&picked!=='dunno'?`<button class="dark bigbtn" onclick="reveal()">정답 공개</button>`:''}
    ${Q.pos>=Q.order.length-1?`<button class="dark bigbtn" onclick="finishQuiz()">${Q.mode==='exam'?'답안지 제출':'결과 보기'}</button>`:''}
    <button class="bigbtn" onclick="closeQuiz()">중간 종료</button>
   </div>
@@ -549,6 +555,7 @@ function pick(n){const qi=Q.order[Q.pos],q=Q.set.questions[qi];const key=q.answe
   cur=cur.includes(n)?cur.filter(x=>x!==n):[...cur,n].sort();Q.answers[qi]=cur.length?cur:undefined;
   if(Q.answers[qi]===undefined)delete Q.answers[qi]}
  else Q.answers[qi]=n;
+ if(Q.mode==='practice'&&Q.instant&&key.length===1){reveal();return}
  saveProgress();renderQ(0)}
 function pickDunno(){const qi=Q.order[Q.pos];if(Q.answers[qi]==='dunno')return;
  if(Q.mode==='practice'&&Q.revealed[qi])return;
@@ -795,8 +802,9 @@ function pickFile(accept,cb){const f=$('filepick');f.accept=accept;fileCb=cb;f.v
 $('filepick').onchange=async e=>{const f=e.target.files[0];if(!f||!fileCb)return;
  try{fileCb(await f.text(),f.name)}catch(err){toast('파일을 읽지 못했어요')}};
 function deckCounts(d){const now=Date.now();let nw=0,learn=0,rev=0;
- d.cards.forEach(c=>{if(!c.seen)nw++;else if(c.due<=now){if(c.step)rev++;else learn++}});
- return{nw,learn,rev,total:d.cards.length,due:d.cards.filter(c=>c.due<=now).length}}
+ /* 파랑=새 카드, 빨강=Again/Hard 학습 중, 초록=Good/Easy 익힌 카드. 복습 예정 시간과 무관하게 상태대로 세야 숫자가 바로 변동함 */
+ d.cards.forEach(c=>{if(!c.seen)nw++;else if(c.step)rev++;else learn++});
+ return{nw,learn,rev,total:d.cards.length,due:d.cards.filter(c=>c.due<=now||(c.seen&&!c.step)).length}}
 function vDeck(){if(studyDeck)return vStudy();
  if(deckId)return vDeckDetail();
  let h=head('Anki 방식 간격 반복','단어 덱');
@@ -812,7 +820,7 @@ function vDeck(){if(studyDeck)return vStudy();
   <span style="color:var(--red)">학습 ${c.learn}</span>
   <span style="color:var(--green)">복습 ${c.rev}</span><span class="mut">전체 ${c.total}</span></div>
   <button class="dark bigbtn" style="margin-top:10px" onclick="openDeck('${d.id}')">공부하기</button>
-  <div style="text-align:right"><button class="small" onclick="shareDeck('${d.id}')">공유</button> <button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div>`}).join('');
+  <div class="cardactions"><button class="small" onclick="shareDeck('${d.id}')">공유</button><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div>`}).join('');
  return h}
 function createDeck(){const name=$('deck-name').value.trim();if(!name){toast('덱 이름을 적어주세요');return}
  decks.push({id:uid(),name,cards:[]});persist();render();toast(name+' 덱이 만들어졌어요')}
@@ -829,7 +837,11 @@ function importDeck(text,name){let cards=[];
  if(!cards.length){toast('읽은 카드가 없어요');return}
  decks.push({id:uid(),name:name.replace(/\.[^.]+$/,''),cards});persist();
  toast(cards.length+'장 덱이 등록됐어요');render()}
-function openDeck(id){studyDeck=decks.find(d=>d.id===id);deckId=null;nextCard();render()}
+function openDeck(id){studyDeck=decks.find(d=>d.id===id);deckId=null;
+ /* 볼 카드: 시간 된 카드 + Again/Hard로 학습 중인 카드(시간 안 돼도 계속) */
+ const now=Date.now();
+ studyQueue=studyDeck?studyDeck.cards.filter(c=>c.due<=now||(c.seen&&!c.step)).sort((a,b)=>a.due-b.due):[];
+ nextCard();render()}
 function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;return vDeck()}
  const c=deckCounts(d);
  return `<button onclick="deckId=null;render()">← 덱 목록</button>
@@ -846,9 +858,9 @@ function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;r
  <button class="dark bigbtn" style="margin-top:12px" onclick="addCard('${d.id}')">카드 추가</button></div>
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
  <input type="text" id="card-q" placeholder="카드 검색" oninput="filterCards(this.value)"></div>
- <div id="cardlist">${d.cards.map(cardRow).join('')||'<div class="card mut">카드가 없어요.</div>'}</div>
- <div class="btnrow"><button onclick="shareDeck('${d.id}')">공유 링크 복사</button><button onclick="resetDeck('${d.id}')">진도 초기화</button>
- <button class="redsoft" onclick="deleteDeck('${d.id}')">덱 삭제</button></div>`}
+ <div class="btnrow" style="margin:0 0 14px;justify-content:center"><button onclick="shareDeck('${d.id}')">공유</button><button onclick="resetDeck('${d.id}')">초기화</button>
+ <button class="redsoft" onclick="deleteDeck('${d.id}')">덱 삭제</button></div>
+ <div id="cardlist">${d.cards.map(cardRow).join('')||'<div class="card mut">카드가 없어요.</div>'}</div>`}
 function cardRow(c){return `<div class="card cardrow" data-text="${esc((c.front+' '+c.back).toLowerCase())}" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
  <div style="flex:1"><b>${esc(c.front)}</b><div class="mut">${esc(c.back)}</div></div>
  <button class="small" style="font-size:16px" onclick="editCard('${c.id}')">✎</button>
@@ -870,18 +882,16 @@ function resetDeck(id){if(!confirm('이 덱 진도를 초기화할까요?'))retu
  persist();render();toast('진도가 초기화됐어요')}
 function deleteDeck(id){const d=decks.find(x=>x.id===id);if(!confirm(`'${d.name}' 덱을 삭제할까요?`))return;
  decks=decks.filter(x=>x.id!==id);deckId=null;persist();render();toast('삭제됐어요')}
-function nextCard(){const now=Date.now();
- const due=studyDeck.cards.filter(c=>c.due<=now).sort((a,b)=>a.due-b.due);
- studyCard=due[0]||null;flipped=false}
+function nextCard(){studyCard=studyQueue[0]||null;flipped=false}
 const fmtMin=m=>{m=Number(m)>0?Number(m):30;return m<60?m+'m':m<1440?(m/60)+'h':(m/1440)+'d'};
 function vStudy(){const d=studyDeck,c=deckCounts(d);
- let h=`<div class="sethead"><button onclick="studyDeck=null;render()">← 덱 목록</button>
+ let h=`<div class="sethead"><button onclick="studyDeck=null;studyQueue=[];render()">← 덱 목록</button>
  <b>${esc(d.name)}</b><span style="font-size:13px;font-weight:700">
  <span style="color:var(--blue)">${c.nw}</span> · <span style="color:var(--red)">${c.learn}</span> · <span style="color:var(--green)">${c.rev}</span></span></div>
  <div class="bar"><i style="width:${c.total?(c.total-c.due)/c.total*100:0}%"></i></div>`;
  if(!studyCard)return h+`<div class="empty" style="margin-top:20px"><div class="ic">🎉</div>
   <b>지금 볼 카드가 없어요</b><div class="mut">복습 시간이 되면 다시 나타나요.</div>
-  <button class="dark bigbtn" style="margin-top:16px" onclick="studyDeck=null;render()">덱 목록으로</button></div>`;
+  <button class="dark bigbtn" style="margin-top:16px" onclick="studyDeck=null;studyQueue=[];render()">덱 목록으로</button></div>`;
  const card=studyCard;
  h+=`<div class="flashwrap"><div class="flash ${flipped?'flip':''}" onclick="flipCard()">
   <div class="face"><span class="badge" style="position:absolute;top:16px;left:16px">${card.seen?'복습':'새 카드'}</span>
@@ -903,6 +913,9 @@ function gradeCard(g){const c=studyCard;if(!c)return;
  const mins=[5,10,c.good,c.easy][g];
  c.due=Date.now()+mins*60000;c.seen=true;c.step=g>=2?1:0;
  if(g===2)c.good*=2;if(g===3)c.easy*=2;
+ /* Again/Hard는 덱을 다 봐도 끝나지 않고 뒤로 돌아가 계속 나옴. Good/Easy만 완료 */
+ studyQueue=studyQueue.filter(x=>x!==c);
+ if(g<2)studyQueue.push(c);
  persist();nextCard();render()}
 document.addEventListener('keydown',e=>{if(!studyDeck||tab!=='deck')return;
  if($('mypanel').classList.contains('open')||$('sheetroot').innerHTML||$('quiz').classList.contains('on'))return;
