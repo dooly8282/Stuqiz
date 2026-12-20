@@ -245,10 +245,10 @@ function normalizeLifetime(L){const bySubj={};
   Object.entries(L.bySubj).forEach(([k,v])=>{bySubj[k]={done:Number(v?.done)||0,ok:Number(v?.ok)||0}});
  return{done:Number(L?.done)||0,ok:Number(L?.ok)||0,bySubj}}
 const legacyState={subjects:load('sq2_subjects',[]),sets:load('sq2_sets',[]),concepts:load('sq2_concepts',[]),
- wrongs:load('sq2_wrongs',[]),decks:load('sq2_decks',[]),prog:load('sq2_prog',{}),notes:load('sq2_notes',{}),lifetime:load('sq2_lifetime',null),nickname:load('sq2_nickname','')};
+ wrongs:load('sq2_wrongs',[]),decks:load('sq2_decks',[]),prog:load('sq2_prog',{}),lifetime:load('sq2_lifetime',null),nickname:load('sq2_nickname','')};
 let subjects=configReady?[]:legacyState.subjects,sets=configReady?[]:legacyState.sets,concepts=configReady?[]:legacyState.concepts,
- wrongs=configReady?[]:legacyState.wrongs,decks=configReady?[]:legacyState.decks,prog=configReady?{}:legacyState.prog,notes=configReady?{}:legacyState.notes,lifetime=configReady?null:legacyState.lifetime,nickname=configReady?'':legacyState.nickname;
-const stateObj=()=>({subjects,sets,concepts,wrongs,decks,prog,notes,lifetime,nickname});
+ wrongs=configReady?[]:legacyState.wrongs,decks=configReady?[]:legacyState.decks,prog=configReady?{}:legacyState.prog,lifetime=configReady?null:legacyState.lifetime,nickname=configReady?'':legacyState.nickname;
+const stateObj=()=>({subjects,sets,concepts,wrongs,decks,prog,lifetime,nickname});
 const myName=()=>nickname||(currentUser?(currentUser.displayName||currentUser.email||'로그인됨'):'비로그인');
 const applyState=(d={})=>{
  subjects=(Array.isArray(d.subjects)?d.subjects:[]).map(String).filter(Boolean);
@@ -266,7 +266,6 @@ const applyState=(d={})=>{
   cards:(Array.isArray(x.cards)?x.cards:[]).map(normalizeCard).filter(Boolean),
   sharedKey:x.sharedKey?String(x.sharedKey):undefined}));
  prog=d.prog&&typeof d.prog==='object'&&!Array.isArray(d.prog)?d.prog:{};
- notes=d.notes&&typeof d.notes==='object'&&!Array.isArray(d.notes)?d.notes:{};
  lifetime=d.lifetime?normalizeLifetime(d.lifetime):seedLifetime();
  nickname=String(d.nickname||'')};
 function seedLifetime(){const L={done:0,ok:0,bySubj:{}};
@@ -282,7 +281,7 @@ const persist=()=>{if(currentUser){const p='sq2_'+currentUser.uid+'_';const d=st
  else if(!configReady){const d=stateObj();Object.keys(d).forEach(k=>save('sq2_'+k,d[k]))}
  /* 비로그인: 기록 저장 안 함 (메모리에서만 풀기) */};
 let tab='sets',tabDir=1,tabSlide=false,subjFilter='전체',cQuery='',cSubj='전체',cMemorize=false,cStarOnly=false,
- openWeeks=new Set(),weekPos={},openConcepts=new Set(),closedConcepts=new Set(),lastWeekOpened=null,wSubj='전체',deckId=null,studyDeck=null,studyCard=null,studyQueue=[],flipped=false,showArchived=false;
+ openWeeks=new Set(),weekPos={},openConcepts=new Set(),closedConcepts=new Set(),lastWeekOpened=null,wSubj='전체',openWrongs=new Set(),editingMemos=new Set(),deckId=null,studyDeck=null,studyCard=null,studyQueue=[],flipped=false,showArchived=false;
 const TABS=[['sets','문제 세트','<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/>'],
 ['deck','단어 덱','<path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'],
 ['concept','개념','<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>'],
@@ -698,23 +697,28 @@ function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
  Object.entries(bySubj).forEach(([subj,list])=>{
   h+=`<div class="card"><div class="sethead" style="margin-bottom:16px"><b>${esc(subj)}</b><span class="badge">${list.length}개 주제</span></div>
   ${list.sort((a,b)=>b.count-a.count).map(w=>`<div class="acc">
-   <button onclick="const b=this.nextElementSibling;b.style.display=b.style.display==='none'?'':'none'">
+   <button onclick="toggleWrong('${w.id}')">
     <span style="flex:1"><b>${esc(w.concept)}</b></span><span class="badge red">누적 ${w.count}회</span></button>
-   <div style="display:none;padding:6px 2px">
+   <div style="display:${openWrongs.has(w.id)?'':'none'};padding:6px 2px">
     ${w.explanation?`<div class="cline">${bold(w.explanation)}</div>`:'<div class="mut">해설이 없어요.</div>'}
-    ${w.memo?`<div class="confuse">내 메모: ${esc(w.memo)}</div>`:''}
-    <div class="rowflex" style="margin-top:8px"><input type="text" id="memo-${w.id}" placeholder="메모 추가" value="${esc(w.memo||'')}">
-    <button onclick="saveWrongMemo('${w.id}')">저장</button></div>
+    ${w.memo&&!editingMemos.has(w.id)?`<div class="confuse">내 메모: ${esc(w.memo)}</div>
+    <div class="rowflex" style="margin-top:8px;justify-content:flex-end">
+     <button class="small" onclick="editWrongMemo('${w.id}')">메모 수정</button>
+     <button class="small" onclick="deleteWrongMemo('${w.id}')">메모 삭제</button></div>`
+    :`<div class="rowflex" style="margin-top:8px"><input type="text" id="memo-${w.id}" placeholder="내 메모 추가" value="${esc(w.memo||'')}">
+     ${editingMemos.has(w.id)?`<button class="small" onclick="cancelWrongMemo('${w.id}')">취소</button>`:''}
+     <button onclick="saveWrongMemo('${w.id}')">${w.memo?'수정 저장':'저장'}</button></div>`}
    </div></div>`).join('')}
   ${mastered.filter(w=>w.subject===subj).length?`<button class="small" style="margin-top:8px" onclick="const b=this.nextElementSibling;b.style.display=b.style.display==='none'?'':'none'">극복한 개념 ${mastered.filter(w=>w.subject===subj).length}개 ▾</button>
    <div style="display:none">${mastered.filter(w=>w.subject===subj).map(w=>`<div class="mut" style="padding:5px 2px">✓ ${esc(w.concept)} <span>(${w.count}회 틀렸었어요)</span></div>`).join('')}</div>`:''}
-  <label class="fl">${esc(subj)} 내 메모</label>
-  <div class="rowflex"><input type="text" value="${esc(notes[subj]||'')}" placeholder="과목 메모">
-  <button onclick="saveSubjectNote(${arg(subj)},this)">저장</button></div>
   </div>`});
  return h}
-function saveSubjectNote(subj,btn){notes[subj]=btn.parentElement.querySelector('input').value;persist();toast('메모가 저장됐어요')}
-function saveWrongMemo(id){const w=wrongs.find(x=>x.id===id);if(!w)return;w.memo=$('memo-'+id).value;persist();toast('메모가 저장됐어요');const y=window.scrollY;render();window.scrollTo(0,y)}
+function rerenderKeepScroll(){const y=window.scrollY;render();window.scrollTo(0,y)}
+function toggleWrong(id){openWrongs.has(id)?openWrongs.delete(id):openWrongs.add(id);rerenderKeepScroll()}
+function editWrongMemo(id){openWrongs.add(id);editingMemos.add(id);rerenderKeepScroll();const el=$('memo-'+id);if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}
+function cancelWrongMemo(id){editingMemos.delete(id);rerenderKeepScroll()}
+function deleteWrongMemo(id){const w=wrongs.find(x=>x.id===id);if(!w||!w.memo)return;if(!confirm('이 주제의 내 메모를 삭제할까요?'))return;w.memo='';editingMemos.delete(id);persist();toast('메모가 삭제됐어요');rerenderKeepScroll()}
+function saveWrongMemo(id){const w=wrongs.find(x=>x.id===id);if(!w)return;w.memo=$('memo-'+id).value.trim();editingMemos.delete(id);persist();toast('메모가 저장됐어요');rerenderKeepScroll()}
 const PROMPTS={single:`첨부한 자료 내용으로 [과목명] 5지선다 문제 N개를 만들어줘.
 자료에 있는 내용만 근거로 하고, 자료에 없는 내용은 넣지 마. 자료에서 강조 표시(별표·형광펜·굵은 글씨)된 항목을 우선 출제해줘.
 규칙: 5지선다, 선지에 괄호 넣지 마. 선지는 짧은 한 문장(20~35자)으로 길이를 비슷하게, 정답만 길거나 구체적으로 쓰지 마. 다섯 선지 형식·동사 형태 통일. 오답은 같은 범주에서 개념·위치 바꿔치기, 방향 뒤집기, 그 상황에 맞지 않는 그럴듯한 선택지로 헷갈리게. 정답 번호 고르게 분산. 만든 뒤 스스로 검수해서 정답 오류, 선지 길이 쏠림, 중복을 고쳐줘.
