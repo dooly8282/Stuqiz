@@ -287,7 +287,7 @@ const TABS=[['sets','문제 세트','<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
 ['deck','단어 덱','<path d="m12 2 9 5-9 5-9-5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'],
 ['concept','개념','<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>'],
 ['wrongs','오답노트','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>'],
-['add','문제 추가','<path d="M12 5v14M5 12h14"/>']];
+['add','추가 방법','<path d="M12 5v14M5 12h14"/>']];
 function renderNav(){$('bottomnav').innerHTML=TABS.map(([k,label,icon])=>`<button class="${tab===k?'on':''}" onclick="goTab('${k}')"><svg viewBox="0 0 24 24">${icon}</svg>${label}</button>`).join('')}
 function goTab(k){if(k===tab)return;tabDir=TABS.findIndex(t=>t[0]===k)>TABS.findIndex(t=>t[0]===tab)?1:-1;tab=k;tabSlide=true;if(k!=='deck'){deckId=null;studyDeck=null}render();window.scrollTo(0,0)}
 function countUp(){document.querySelectorAll('[data-count]').forEach(el=>{const end=+el.dataset.count,suf=el.dataset.suf||'';if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=end+suf;return}const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/550);el.textContent=Math.round(end*(1-Math.pow(1-p,3)))+suf;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
@@ -735,7 +735,7 @@ case:`첨부한 자료 내용으로 [과목명] 사례형 문제 N개를 만들�
 형식: [{"caseStem":"긴 사례 지문","question":"질문","choices":["선지1","선지2","선지3","선지4","선지5"],"answer":1,"explanation":"정답 근거와 오답이 왜 틀렸는지","concept":"주제 - 개념명"}]`};
 let promptKind='single';
 function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).filter(Boolean)])];
- return head('자료 → 문제은행','문제 추가')+`
+ return head('문제 · 단어 · 개념','추가 방법')+`
  <div class="card"><b>1. AI에 부탁하기</b>
   <div class="pills" style="margin-top:12px">
    ${[['single','5지선다'],['multi','다지선다'],['case','사례 세트']].map(([k,l])=>`<button class="pill ${promptKind===k?'on':''}" onclick="promptKind='${k}';render()">${l}</button>`).join('')}
@@ -770,7 +770,35 @@ function vAdd(){const subs=[...new Set([...subjects,...sets.map(s=>s.subject).fi
    <label class="fl">해설</label><textarea id="man-e" style="min-height:70px"></textarea>
    <label class="fl">개념</label><input type="text" id="man-concept">
    <button class="dark bigbtn" style="margin-top:14px" onclick="addManual()">문제 추가</button>
-  </div></div>`}
+  </div></div>
+ <div class="card"><b>3. 단어 넣기</b>
+  <div class="mut" style="margin-top:10px;line-height:1.7">
+  단어 덱 탭에서 <b>덱 파일 올려서 만들기</b>를 눌러 CSV·TSV·TXT·JSON 파일을 올리면 바로 덱이 만들어져요. 파일 이름이 덱 이름이 돼요.<br>
+  CSV·TXT는 한 줄에 <b>앞면,뒷면,추가 설명</b> 순서로 적어요. 추가 설명은 없어도 돼요.<br>
+  직접 만들려면 단어 덱 탭에서 새 덱 이름을 적어 덱을 만든 뒤, 덱 관리에서 카드를 하나씩 추가하면 돼요.</div>
+  <div class="promptbox" style="margin-top:12px">tachycardia,빈맥,맥박 100회/분 초과
+bradycardia,서맥,맥박 60회/분 미만
+dyspnea,호흡곤란,숨쉬기 힘든 상태</div>
+  <div class="mut" style="margin-top:10px">JSON으로 만들 때는 이렇게 적어요.</div>
+  <div class="promptbox" style="margin-top:8px">[{"front":"tachycardia","back":"빈맥","extra":"맥박 100회/분 초과"}]</div>
+  <button class="dark bigbtn" style="margin-top:12px" onclick="goTab('deck')">단어 덱으로 가기</button></div>
+ <div class="card"><b>4. 개념 넣기</b>
+  <div class="mut" style="margin-top:10px;line-height:1.7">
+  개념 탭 맨 아래 <b>개념 JSON 등록</b>에서 <b>개념 파일 올리기</b>를 눌러 JSON 파일을 올리면 개념 카드로 등록돼요.<br>
+  <b>subject</b>는 과목, <b>topic</b>은 주차·주제, <b>title</b>은 개념 이름, <b>lines</b>는 카드에 보일 줄들이에요.<br>
+  각 줄은 <b>라벨: 내용</b>으로 적으면 줄바꿈돼도 내용 시작 위치에 맞춰 정렬돼요. 중요한 부분은 **이렇게** 감싸면 굵게 보여요. 헷갈리는 내용은 confusable에 적으면 따로 표시돼요.</div>
+  <div class="promptbox" style="margin-top:12px">[{
+  "subject": "성인간호학",
+  "topic": "1주차 활력징후",
+  "title": "정상 맥박과 빈맥·서맥",
+  "lines": [
+    "정상: 성인 안정 시 맥박은 **60~100회/분**이다.",
+    "빈맥: **100회/분 초과**이며 발열·통증·탈수·불안에서 나타난다.",
+    "서맥: **60회/분 미만**이며 운동선수에서는 정상일 수 있다."
+  ],
+  "confusable": "빈맥과 서맥의 기준 숫자를 바꿔 외우지 않게 주의해요."
+}]</div>
+  <button class="dark bigbtn" style="margin-top:12px" onclick="goTab('concept')">개념으로 가기</button></div>`}
 async function copyPrompt(){try{await navigator.clipboard.writeText(PROMPTS[promptKind]);toast('프롬프트가 복사됐어요')}
  catch(e){const ta=document.createElement('textarea');ta.value=PROMPTS[promptKind];document.body.appendChild(ta);ta.select();
   let ok=false;try{ok=document.execCommand('copy')}catch(_){}
