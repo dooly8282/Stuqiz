@@ -122,7 +122,7 @@ nav button.on{color:var(--ink);font-weight:700}nav button.on svg{stroke-width:2.
 .searchwrap{position:relative;margin-bottom:12px}
 .searchwrap svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:18px;height:18px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round}
 .searchwrap input{padding-left:40px;border-radius:999px}
-.weekhead{position:sticky;top:64px;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin:12px 0 8px;display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none}
+.weekhead{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:5;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin:12px 0 8px;display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none}
 .weekhead .arrow{color:var(--mut);font-weight:800}
 .weekhead.open .arrow{transform:rotate(90deg)}
 .weekhead .wtag{background:var(--ink);color:var(--bg);font-size:11.5px;font-weight:800;border-radius:7px;padding:3px 8px;white-space:nowrap}
