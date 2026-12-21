@@ -167,6 +167,17 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 label.fl{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 0 6px}
 textarea{min-height:110px;resize:vertical;line-height:1.55}
 .promptbox{background:var(--soft);border-radius:12px;padding:13px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:180px;overflow:auto}
+.swipewrap{position:relative;overflow:hidden;border-radius:14px;margin:10px 0}
+.swipewrap>.swipedel{position:absolute;top:0;right:0;bottom:0;width:88px;border:0;border-radius:0;background:var(--red);color:#fff;font-weight:800;font-size:15px;padding:0}
+.swipewrap>.swipedel:active{transform:none}
+.swipefg{position:relative;z-index:1;touch-action:pan-y;will-change:transform}
+.swipefg>.card,.swipefg>.concept{margin:0}
+.swipewrap.week{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:5;margin:12px 0 8px}
+.swipewrap.week .weekhead{position:static;margin:0}
+.swipewrap.subj{margin:20px 0 2px;border-radius:10px}
+.subjfg{background:var(--bg);padding:2px 2px 4px}
+.subjfg h2{font-size:19px;margin:0}
+.swipehint{color:var(--mut);font-size:12px;margin:2px 0 8px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}button:active{transform:none}}
 #authbar{max-width:768px;margin:auto;padding:14px 16px 0;display:flex;justify-content:flex-end;align-items:center;gap:8px}
 #authbar .who{font-size:12.5px;color:var(--mut);font-weight:600}
@@ -292,7 +303,31 @@ function goTab(k){if(k===tab)return;tabDir=TABS.findIndex(t=>t[0]===k)>TABS.find
 function countUp(){document.querySelectorAll('[data-count]').forEach(el=>{const end=+el.dataset.count,suf=el.dataset.suf||'';if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=end+suf;return}const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/550);el.textContent=Math.round(end*(1-Math.pow(1-p,3)))+suf;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
 function render(){renderNav();const m=$('main');
  m.innerHTML=`<div class="view on ${tabSlide?'tabslide':''} ${tabDir<0?'fromL':''}">${{sets:vSets,deck:vDeck,concept:vConcepts,wrongs:vWrongs,add:vAdd}[tab]()}</div>`;
- tabSlide=false;countUp();positionUnderline()}
+ tabSlide=false;countUp();positionUnderline();bindSwipes()}
+function swipeWrap(inner,action,cls=''){return `<div class="swipewrap ${cls}"><button class="swipedel" onclick="${action}">삭제</button><div class="swipefg">${inner}</div></div>`}
+function bindSwipes(){document.querySelectorAll('.swipefg').forEach(fg=>{
+ let sx=0,sy=0,dx=0,base=0,drag=false,decided=false,suppress=false,wasOpen=false;
+ const setX=x=>{fg.style.transform=x?`translateX(${x}px)`:''};
+ fg.addEventListener('pointerdown',e=>{
+  if(e.target.closest('input,textarea,select'))return;
+  document.querySelectorAll('.swipefg').forEach(o=>{if(o!==fg){o.style.transition='transform .2s';o.style.transform=''}});
+  sx=e.clientX;sy=e.clientY;wasOpen=!!fg.dataset.open;base=wasOpen?-88:0;dx=base;drag=true;decided=false;suppress=false;
+  fg.style.transition='none'});
+ fg.addEventListener('pointermove',e=>{
+  if(!drag)return;const mx=e.clientX-sx,my=e.clientY-sy;
+  if(!decided){if(Math.abs(mx)<6&&Math.abs(my)<6)return;
+   decided=true;if(Math.abs(my)>Math.abs(mx)){drag=false;setX(base);return}
+   try{fg.setPointerCapture(e.pointerId)}catch(_){}}
+  dx=Math.max(-88,Math.min(0,base+mx));setX(dx);
+  if(Math.abs(mx)>8)suppress=true});
+ const end=()=>{if(!drag)return;drag=false;
+  fg.style.transition='transform .2s cubic-bezier(.22,1,.36,1)';
+  if(dx<-44){setX(-88);fg.dataset.open='1'}else{setX(0);delete fg.dataset.open}};
+ fg.addEventListener('pointerup',end);fg.addEventListener('pointercancel',end);
+ fg.addEventListener('click',e=>{
+  if(wasOpen&&!suppress){fg.style.transition='transform .2s';setX(0);delete fg.dataset.open;wasOpen=false;e.preventDefault();e.stopPropagation();return}
+  if(suppress){e.preventDefault();e.stopPropagation();suppress=false}},true);
+})}
 function head(eyebrow,title){return `${eyebrow?`<div class="eyebrow">${eyebrow}</div>`:''}<h1>${title}</h1><div class="rule"></div>`}
 function setStats(s){const p=prog[s.id]||{};const ans=p.answers||{};let done=0,ok=0,wrong=0;
  s.questions.forEach((q,i)=>{const a=ans[i];if(a==null)return;done++;const key=q.answers||[q.answer];
@@ -317,6 +352,7 @@ function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.ar
  if(live.length){h+=`<div class="pills" id="subjpills">${subs.map(x=>`<button class="pill ${subjFilter===x?'on':''}" data-subj="${esc(x)}" onclick="subjFilter=${arg(x)};render()">${esc(x)} ${x==='전체'?live.length:live.filter(s=>s.subject===x).length}</button>`).join('')}<div class="underline" id="subjul"></div></div>`;
   const wrongSubs=subs.slice(1).map(x=>[x,subjectWrongQuestions(x).length]).filter(([,n])=>n);
   if(wrongSubs.length)h+=`<div class="card"><b>과목별 오답 다시 풀기</b><div class="mut" style="margin-top:6px">해당 과목에서 틀린 문제만 모아 새 세트로 만들어요.</div><div class="btnrow">${wrongSubs.map(([x,n])=>`<button class="redsoft" onclick="makeSubjectWrongSet(${arg(x)})">${esc(x)} 오답 다시 풀기 ${n}</button>`).join('')}</div></div>`;
+  h+='<div class="swipehint">세트를 왼쪽으로 밀면 삭제할 수 있어요.</div>';
   h+=shown.map(setCard).join('')||'<div class="card mut">이 과목 세트가 없어요.</div>';
  }else{h+=`<div class="empty"><div class="ic">📚</div><b>아직 세트가 없어요</b>
   <div class="mut">과목을 만들고 문제를 가져오면 여기서 풀 수 있어요.</div>
@@ -352,7 +388,7 @@ function makeSubjectWrongSet(subject){const qs=subjectWrongQuestions(subject);
  subjFilter=subject;persist();render();toast(`'${s.name}' 세트 ${qs.length}문제가 만들어졌어요`)}
 function setCard(s){const st=setStats(s);const p=prog[s.id]||{};const resume=p.resume!=null&&st.done<st.total;
  const wrongLeft=retryList(s).length;
- return `<div class="card"><div class="sethead"><b>${esc(s.name)}</b><span class="badge">${esc(s.subject||'기타')} · ${s.questions.length}문제</span></div>
+ return swipeWrap(`<div class="card"><div class="sethead"><b>${esc(s.name)}</b><span class="badge">${esc(s.subject||'기타')} · ${s.questions.length}문제</span></div>
  <div class="bar"><i style="width:${st.total?st.done/st.total*100:0}%"></i></div>
  <div class="mut">${st.done}/${st.total} 풀이 · 정답률 ${st.rate}% · 오답 ${st.wrong}개${resume?` · ${p.resume+1}번부터 이어풀기`:''}</div>
  <div class="btnrow">
@@ -364,8 +400,7 @@ function setCard(s){const st=setStats(s);const p=prog[s.id]||{};const resume=p.r
   <button class="small" onclick="resetSet('${s.id}')">기록 초기화</button>
   <button class="small" onclick="archiveSet('${s.id}')">${s.archived?'보관 해제':'보관'}</button>
   <button class="small" onclick="shareSet('${s.id}')">공유</button>
-  <button class="small" onclick="deleteSet('${s.id}')">삭제</button>
- </div></div>`}
+ </div></div>`,`deleteSet('${s.id}')`)}
 function positionUnderline(){const u=$('subjul');if(!u)return;const on=document.querySelector('#subjpills .pill.on');if(!on)return;
  u.style.left=on.offsetLeft+'px';u.style.width=on.offsetWidth+'px'}
 function resetSet(id){if(!confirm('이 세트 풀이 기록을 초기화할까요?'))return;delete prog[id];persist();render();toast('기록이 초기화됐어요')}
@@ -616,7 +651,7 @@ function finishQuiz(){if(!Q||Q.finished)return;const s=Q.set;
 function retryFromResult(){const id=Q.set.id;closeQuizSilent();startRetry(id)}
 function closeQuizSilent(){clearInterval(timerInt);$('quiz').classList.remove('on');document.body.style.overflow='';Q=null}
 function vConcepts(){let h=head('시험 직전 회독','개념');
- h+=`<div class="mut" style="margin:-6px 0 14px">주차별로 접었다 펼치며 외워요. 별표는 헷갈리는 개념 표시예요.</div>
+ h+=`<div class="mut" style="margin:-6px 0 14px">주차별로 접었다 펼치며 외워요. 별표는 헷갈리는 개념 표시예요. 과목·주차·카드를 왼쪽으로 밀면 삭제할 수 있어요.</div>
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
  <input type="text" placeholder="개념 검색" value="${esc(cQuery)}" oninput="cQuery=this.value;render();const i=document.querySelector('.searchwrap input');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>`;
  const subs=['전체',...new Set(concepts.map(c=>c.subject||'기타'))];
@@ -631,13 +666,13 @@ function vConcepts(){let h=head('시험 직전 회독','개념');
  const forceOpen=!!cQuery||cStarOnly;
  let lastSubj='';
  Object.entries(groups).forEach(([k,cards])=>{const[subj,topic]=k.split('||');
-  if(subj!==lastSubj){h+=`<h2 style="font-size:19px;margin:20px 0 2px">${esc(subj)}</h2>`;lastSubj=subj}
+  if(subj!==lastSubj){h+=swipeWrap(`<div class="subjfg"><h2>${esc(subj)}</h2></div>`,`deleteConceptSubject(${arg(subj)})`,'subj');lastSubj=subj}
   const open=forceOpen||openWeeks.has(k);const stars=cards.filter(c=>c.star).length;
   const m=topic.match(/^(\d+(?:~\d+)?주차)\s*(.*)$/);
-  h+=`<div class="weekhead ${open?'open':''}" id="week-${esc(k)}" onclick="weekClick(event,${arg(k)})">
+  h+=swipeWrap(`<div class="weekhead ${open?'open':''}" id="week-${esc(k)}" onclick="weekClick(event,${arg(k)})">
    <span class="arrow">›</span>${m?`<span class="wtag">${esc(m[1])}</span><b>${esc(m[2]||topic)}</b>`:`<b>${esc(topic)}</b>`}
    <span class="mut">${cards.length}개${stars?` · ★${stars}`:''}</span>
-   <button class="small" onclick="event.stopPropagation();weekFirst(${arg(k)})">처음부터</button></div>`;
+   <button class="small" onclick="event.stopPropagation();weekFirst(${arg(k)})">처음부터</button></div>`,`deleteConceptWeek(${arg(subj)},${arg(topic)})`,'week');
   if(open)h+=cards.map(c=>conceptCard(c)).join('')});
  h+=`<div class="card"><b>개념 JSON 등록</b><p class="mut">subject, topic, title, lines 형식의 JSON 파일을 올리면 개념 카드로 등록돼요.</p>
  <button class="dark" onclick="pickFile('.json',importConcepts)">개념 파일 올리기</button></div>`;
@@ -659,18 +694,28 @@ function conceptCard(c){const open=cMemorize?openConcepts.has(c.id):!closedConce
    const forbid=m&&m[1].trim()==='금기';
    return `<div class="cline ${m?'labeled ':''}${forbid?'forbid':''}">${m?`<span class="lab">${esc(m[1])}:</span><span class="ctext">${bold(m[2])}</span>`:bold(s)}</div>`}).join('');
   if(c.confusable)body+=`<div class="confuse"><b>헷갈림 주의</b><br>${bold(c.confusable)}</div>`;
-  body+=`<div style="text-align:right"><button class="small" onclick="deleteConcept('${c.id}')">삭제</button></div>`}
- return `<div class="concept ${cls}"><div class="chead" onclick="toggleConcept('${c.id}')">
+  }
+ return swipeWrap(`<div class="concept ${cls}"><div class="chead" onclick="toggleConcept('${c.id}')">
   <span style="color:var(--mut);font-weight:800;transform:rotate(${open?90:0}deg)">›</span>
   <b>${esc(c.title||'')}</b>${badge}
   <button class="star ${c.star?'on':''}" onclick="event.stopPropagation();toggleStar('${c.id}')">★</button></div>
-  <div class="mut" style="margin:2px 0 4px 22px">${esc(c.subject||'')} · ${esc(c.topic||'')}</div>${body}</div>`}
+  <div class="mut" style="margin:2px 0 4px 22px">${esc(c.subject||'')} · ${esc(c.topic||'')}</div>${body}</div>`,`deleteConcept('${c.id}')`)}
 function toggleConcept(id){const set=cMemorize?openConcepts:closedConcepts;
  set.has(id)?set.delete(id):set.add(id);const y=window.scrollY;render();window.scrollTo(0,y)}
 function toggleStar(id){const c=concepts.find(x=>x.id===id);if(!c)return;c.star=!c.star;persist();
  const y=window.scrollY;render();window.scrollTo(0,y)}
 function deleteConcept(id){if(!confirm('이 개념 카드를 삭제할까요?'))return;
  concepts=concepts.filter(x=>x.id!==id);persist();const y=window.scrollY;render();window.scrollTo(0,y)}
+function deleteConceptSubject(subj){const n=concepts.filter(c=>(c.subject||'기타')===subj).length;
+ if(!n||!confirm(`'${subj}' 개념 ${n}개를 전부 삭제할까요?`))return;
+ concepts=concepts.filter(c=>(c.subject||'기타')!==subj);
+ [...openWeeks].forEach(k=>{if(k.startsWith(subj+'||')){openWeeks.delete(k);delete weekPos[k]}});
+ if(cSubj===subj)cSubj='전체';persist();render();toast('삭제됐어요')}
+function deleteConceptWeek(subj,topic){const n=concepts.filter(c=>(c.subject||'기타')===subj&&(c.topic||'기타')===topic).length;
+ if(!n||!confirm(`'${subj} · ${topic}' 개념 ${n}개를 삭제할까요?`))return;
+ concepts=concepts.filter(c=>!((c.subject||'기타')===subj&&(c.topic||'기타')===topic));
+ const k=subj+'||'+topic;openWeeks.delete(k);delete weekPos[k];
+ persist();const y=window.scrollY;render();window.scrollTo(0,y);toast('삭제됐어요')}
 function importConcepts(text,name){try{const d=parseJsonLoose(text);const arr=Array.isArray(d)?d:d.cards||d.concepts;
  if(!Array.isArray(arr))throw 0;
  const cards=arr.map(normalizeConcept).filter(Boolean);
@@ -681,7 +726,7 @@ function importConcepts(text,name){try{const d=parseJsonLoose(text);const arr=Ar
 function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
  const active=wrongs.filter(w=>!w.mastered),mastered=wrongs.filter(w=>w.mastered);
  const topics=new Set(active.map(w=>w.concept)).size;
- h+=`<div class="mut" style="margin:-6px 0 14px">과목별·주제별로 누적돼요. 문제와 내 답은 보여주지 않고 핵심만 남겨요.</div>
+ h+=`<div class="mut" style="margin:-6px 0 14px">과목별·주제별로 누적돼요. 문제와 내 답은 보여주지 않고 핵심만 남겨요. 과목 카드를 왼쪽으로 밀면 삭제할 수 있어요.</div>
  <div class="stats three">
   <div class="stat"><b data-count="${active.reduce((n,w)=>n+w.count,0)}">0</b><span>누적 오답</span></div>
   <div class="stat"><b data-count="${topics}">0</b><span>주제 항목</span></div>
@@ -695,7 +740,7 @@ function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
  const bySubj={};shown.forEach(w=>{(bySubj[w.subject]=bySubj[w.subject]||[]).push(w)});
  shownMastered.forEach(w=>{bySubj[w.subject]=bySubj[w.subject]||[]});
  Object.entries(bySubj).forEach(([subj,list])=>{
-  h+=`<div class="card"><div class="sethead" style="margin-bottom:16px"><b>${esc(subj)}</b><span class="badge">${list.length}개 주제</span></div>
+  h+=swipeWrap(`<div class="card"><div class="sethead" style="margin-bottom:16px"><b>${esc(subj)}</b><span class="badge">${list.length}개 주제</span></div>
   ${list.sort((a,b)=>b.count-a.count).map(w=>`<div class="acc">
    <button onclick="toggleWrong('${w.id}')">
     <span style="flex:1"><b>${esc(w.concept)}</b></span><span class="badge red">누적 ${w.count}회</span></button>
@@ -711,12 +756,17 @@ function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
    </div></div>`).join('')}
   ${mastered.filter(w=>w.subject===subj).length?`<button class="small" style="margin-top:8px" onclick="const b=this.nextElementSibling;b.style.display=b.style.display==='none'?'':'none'">극복한 개념 ${mastered.filter(w=>w.subject===subj).length}개 ▾</button>
    <div style="display:none">${mastered.filter(w=>w.subject===subj).map(w=>`<div class="mut" style="padding:5px 2px">✓ ${esc(w.concept)} <span>(${w.count}회 틀렸었어요)</span></div>`).join('')}</div>`:''}
-  </div>`});
+  </div>`,`deleteWrongsSubject(${arg(subj)})`)});
  return h}
 function rerenderKeepScroll(){const y=window.scrollY;render();window.scrollTo(0,y)}
 function toggleWrong(id){openWrongs.has(id)?openWrongs.delete(id):openWrongs.add(id);rerenderKeepScroll()}
 function editWrongMemo(id){openWrongs.add(id);editingMemos.add(id);rerenderKeepScroll();const el=$('memo-'+id);if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}
 function cancelWrongMemo(id){editingMemos.delete(id);rerenderKeepScroll()}
+function deleteWrongsSubject(subj){const list=wrongs.filter(w=>w.subject===subj);
+ if(!list.length||!confirm(`'${subj}' 오답노트 ${list.length}개를 전부 삭제할까요?`))return;
+ list.forEach(w=>{openWrongs.delete(w.id);editingMemos.delete(w.id)});
+ wrongs=wrongs.filter(w=>w.subject!==subj);if(wSubj===subj)wSubj='전체';
+ persist();render();toast('삭제됐어요')}
 function deleteWrongMemo(id){const w=wrongs.find(x=>x.id===id);if(!w||!w.memo)return;if(!confirm('이 주제의 내 메모를 삭제할까요?'))return;w.memo='';editingMemos.delete(id);persist();toast('메모가 삭제됐어요');rerenderKeepScroll()}
 function saveWrongMemo(id){const w=wrongs.find(x=>x.id===id);if(!w)return;w.memo=$('memo-'+id).value.trim();editingMemos.delete(id);persist();toast('메모가 저장됐어요');rerenderKeepScroll()}
 const PROMPTS={single:`첨부한 자료 내용으로 [과목명] 5지선다 문제 N개를 만들어줘.
@@ -869,19 +919,19 @@ function deckCounts(d){const now=Date.now();let nw=0,learn=0,rev=0;
 function vDeck(){if(studyDeck)return vStudy();
  if(deckId)return vDeckDetail();
  let h=head('Anki 방식 간격 반복','단어 덱');
- h+=`<div class="mut" style="margin:-6px 0 14px">Again 5m · Hard 10m 고정, Good 30m · Easy 60m부터 누를 때마다 두 배로 늘어나요.</div>
+ h+=`<div class="mut" style="margin:-6px 0 14px">Again 5m · Hard 10m 고정, Good 30m · Easy 60m부터 누를 때마다 두 배로 늘어나요. 덱을 왼쪽으로 밀면 삭제할 수 있어요.</div>
  <button class="dark bigbtn" onclick="pickFile('.csv,.tsv,.txt,.json',importDeck)">덱 파일 올려서 만들기</button>
  <p class="mut">CSV·TSV·TXT(앞면,뒷면) 또는 JSON 파일을 올려요.</p>
  <div class="rowflex"><input type="text" id="deck-name" placeholder="새 덱 이름">
  <button onclick="createDeck()">덱 만들기</button></div>`;
  if(!decks.length)h+='<div class="card mut">아직 덱이 없어요.</div>';
  h+=decks.map(d=>{const c=deckCounts(d);
-  return `<div class="card"><div class="sethead"><b>${esc(d.name)}</b><span class="badge">${c.total}장</span></div>
+  return swipeWrap(`<div class="card"><div class="sethead"><b>${esc(d.name)}</b><span class="badge">${c.total}장</span></div>
   <div class="deckstats"><span style="color:var(--blue)">새 ${c.nw}</span>
   <span style="color:var(--red)">학습 ${c.learn}</span>
   <span style="color:var(--green)">복습 ${c.rev}</span><span class="mut">전체 ${c.total}</span></div>
   <button class="dark bigbtn" style="margin-top:10px" onclick="openDeck('${d.id}')">공부하기</button>
-  <div class="cardactions"><button class="small" onclick="shareDeck('${d.id}')">공유</button><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div>`}).join('');
+  <div class="cardactions"><button class="small" onclick="shareDeck('${d.id}')">공유</button><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div>`,`deleteDeck('${d.id}')`)}).join('');
  return h}
 function createDeck(){const name=$('deck-name').value.trim();if(!name){toast('덱 이름을 적어주세요');return}
  decks.push({id:uid(),name,cards:[]});persist();render();toast(name+' 덱이 만들어졌어요')}
@@ -921,14 +971,13 @@ function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;r
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
  <input type="text" id="card-q" placeholder="카드 검색" oninput="filterCards(this.value)"></div>
  <div class="btnrow" style="margin:0 0 14px;justify-content:center"><button onclick="shareDeck('${d.id}')">공유</button><button onclick="resetDeck('${d.id}')">초기화</button>
- <button class="redsoft" onclick="deleteDeck('${d.id}')">덱 삭제</button></div>
+</div><div class="swipehint">덱 삭제는 덱 목록에서 왼쪽으로 밀면 돼요.</div>
  <div id="cardlist">${d.cards.map(cardRow).join('')||'<div class="card mut">카드가 없어요.</div>'}</div>`}
-function cardRow(c){return `<div class="card cardrow" data-text="${esc((c.front+' '+c.back).toLowerCase())}" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
+function cardRow(c){return swipeWrap(`<div class="card cardrow" data-text="${esc((c.front+' '+c.back).toLowerCase())}" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
  <div style="flex:1"><b>${esc(c.front)}</b><div class="mut">${esc(c.back)}</div></div>
- <button class="small" style="font-size:16px" onclick="editCard('${c.id}')">✎</button>
- <button class="small" style="font-size:16px" onclick="deleteCard('${c.id}')">🗑</button></div>`}
+ <button class="small" style="font-size:16px" onclick="editCard('${c.id}')">✎</button></div>`,`deleteCard('${c.id}')`)}
 function filterCards(q){document.querySelectorAll('.cardrow').forEach(r=>{
- r.style.display=r.dataset.text.includes(q.toLowerCase())?'flex':'none'})}
+ const w=r.closest('.swipewrap');if(w)w.style.display=r.dataset.text.includes(q.toLowerCase())?'':'none'})}
 function renameDeck(id){const d=decks.find(x=>x.id===id);const n=prompt('덱 이름',d.name);
  if(n&&n.trim()){d.name=n.trim();persist();render()}}
 function addCard(id){const d=decks.find(x=>x.id===id);const front=$('card-front').value.trim();
@@ -938,11 +987,11 @@ function addCard(id){const d=decks.find(x=>x.id===id);const front=$('card-front'
 function editCard(cid){const d=decks.find(x=>x.id===deckId);const c=d?.cards.find(x=>x.id===cid);if(!c)return;
  const f=prompt('앞면',c.front);if(f==null||!f.trim())return;const b=prompt('뒷면',c.back);if(b==null)return;
  c.front=f.trim();c.back=b;persist();render()}
-function deleteCard(cid){const d=decks.find(x=>x.id===deckId);if(!d)return;d.cards=d.cards.filter(x=>x.id!==cid);persist();render()}
+function deleteCard(cid){const d=decks.find(x=>x.id===deckId);if(!d||!confirm('이 카드를 삭제할까요?'))return;d.cards=d.cards.filter(x=>x.id!==cid);persist();render()}
 function resetDeck(id){if(!confirm('이 덱 진도를 초기화할까요?'))return;
  decks.find(x=>x.id===id).cards.forEach(c=>{c.due=0;c.seen=false;c.step=0;c.good=30;c.easy=60});
  persist();render();toast('진도가 초기화됐어요')}
-function deleteDeck(id){const d=decks.find(x=>x.id===id);if(!confirm(`'${d.name}' 덱을 삭제할까요?`))return;
+function deleteDeck(id){const d=decks.find(x=>x.id===id);if(!d||!confirm(`'${d.name}' 덱을 삭제할까요?`))return;
  decks=decks.filter(x=>x.id!==id);deckId=null;persist();render();toast('삭제됐어요')}
 function nextCard(){studyCard=studyQueue[0]||null;flipped=false}
 const fmtMin=m=>{m=Number(m)>0?Number(m):30;return m<60?m+'m':m<1440?(m/60)+'h':(m/1440)+'d'};
