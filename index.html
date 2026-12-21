@@ -167,8 +167,9 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 label.fl{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 0 6px}
 textarea{min-height:110px;resize:vertical;line-height:1.55}
 .promptbox{background:var(--soft);border-radius:12px;padding:13px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:180px;overflow:auto}
-.swipewrap{position:relative;overflow:hidden;border-radius:14px;margin:10px 0}
-.swipewrap>.swipedel{position:absolute;top:0;right:0;bottom:0;width:88px;border:0;border-radius:0;background:var(--red);color:#fff;font-weight:800;font-size:15px;padding:0}
+.swipewrap{position:relative;overflow:hidden;border-radius:14px;margin:10px 0;background:var(--red)}
+.swipewrap>.swipedel{position:absolute;top:0;right:0;bottom:0;width:88px;border:0;border-radius:0;background:var(--red);color:#fff;font-weight:800;font-size:15px;padding:0;transition:font-size .15s ease}
+.swipewrap.full>.swipedel{font-size:17px}
 .swipewrap>.swipedel:active{transform:none}
 .swipefg{position:relative;z-index:1;touch-action:pan-y;will-change:transform}
 .swipefg>.card,.swipefg>.concept{margin:0}
@@ -306,26 +307,64 @@ function render(){renderNav();const m=$('main');
  tabSlide=false;countUp();positionUnderline();bindSwipes()}
 function swipeWrap(inner,action,cls=''){return `<div class="swipewrap ${cls}"><button class="swipedel" onclick="${action}">삭제</button><div class="swipefg">${inner}</div></div>`}
 function bindSwipes(){document.querySelectorAll('.swipefg').forEach(fg=>{
- let sx=0,sy=0,dx=0,base=0,drag=false,decided=false,suppress=false,wasOpen=false;
- const setX=x=>{fg.style.transform=x?`translateX(${x}px)`:''};
+ const wrap=fg.parentElement,btn=wrap.querySelector('.swipedel');
+ const OPEN=88,EASE='cubic-bezier(.32,.72,0,1)';
+ let sx=0,sy=0,dx=0,raw=0,base=0,drag=false,decided=false,suppress=false,wasOpen=false,fullAt=160,raf=0,pending=null,moves=[],full=false;
+ const apply=x=>{fg.style.transform=x?`translate3d(${x}px,0,0)`:'';if(btn)btn.style.width=Math.max(OPEN,-x)+'px';
+  const f=x<=-fullAt;if(f!==full){full=f;wrap.classList.toggle('full',f);if(f&&navigator.vibrate)try{navigator.vibrate(10)}catch(_){}}};
+ const queue=x=>{pending=x;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pending!=null)apply(pending);pending=null})};
+ const snap=(x,open)=>{if(raf)cancelAnimationFrame(raf);raf=0;pending=null;
+  fg.style.transition=`transform .34s ${EASE}`;if(btn)btn.style.transition=`width .34s ${EASE},font-size .15s ease`;
+  apply(x);dx=x;raw=x;
+  if(open)fg.dataset.open='1';else delete fg.dataset.open};
+ const closeOthers=()=>document.querySelectorAll('.swipefg').forEach(o=>{if(o!==fg&&o.dataset.open){
+  const ow=o.parentElement,ob=ow.querySelector('.swipedel');
+  o.style.transition=`transform .34s ${EASE}`;o.style.transform='';delete o.dataset.open;ow.classList.remove('full');
+  if(ob){ob.style.transition=`width .34s ${EASE},font-size .15s ease`;ob.style.width=OPEN+'px'}}});
  fg.addEventListener('pointerdown',e=>{
   if(e.target.closest('input,textarea,select'))return;
-  document.querySelectorAll('.swipefg').forEach(o=>{if(o!==fg){o.style.transition='transform .2s';o.style.transform=''}});
-  sx=e.clientX;sy=e.clientY;wasOpen=!!fg.dataset.open;base=wasOpen?-88:0;dx=base;drag=true;decided=false;suppress=false;
-  fg.style.transition='none'});
+  closeOthers();
+  sx=e.clientX;sy=e.clientY;wasOpen=!!fg.dataset.open;
+  fullAt=Math.max(150,Math.min(220,wrap.clientWidth*.45));
+  let cur=wasOpen?-OPEN:0;
+  try{const m=new DOMMatrixReadOnly(getComputedStyle(fg).transform);if(isFinite(m.m41))cur=m.m41}catch(_){}
+  base=Math.max(-OPEN,Math.min(0,cur));dx=raw=base;drag=true;decided=false;suppress=false;
+  moves=[{x:e.clientX,t:e.timeStamp}];
+  fg.style.transition='none';if(btn)btn.style.transition='font-size .15s ease';apply(base)});
  fg.addEventListener('pointermove',e=>{
   if(!drag)return;const mx=e.clientX-sx,my=e.clientY-sy;
   if(!decided){if(Math.abs(mx)<6&&Math.abs(my)<6)return;
-   decided=true;if(Math.abs(my)>Math.abs(mx)){drag=false;setX(base);return}
+   decided=true;if(Math.abs(my)>Math.abs(mx)){drag=false;snap(base,wasOpen);return}
    try{fg.setPointerCapture(e.pointerId)}catch(_){}}
-  dx=Math.max(-88,Math.min(0,base+mx));setX(dx);
+  raw=Math.min(0,base+mx);
+  dx=raw<-fullAt?-fullAt+(raw+fullAt)*.35:raw;
+  dx=Math.max(-wrap.clientWidth,dx);
+  moves.push({x:e.clientX,t:e.timeStamp});
+  while(moves.length>2&&e.timeStamp-moves[0].t>100)moves.shift();
+  queue(dx);
   if(Math.abs(mx)>8)suppress=true});
- const end=()=>{if(!drag)return;drag=false;
-  fg.style.transition='transform .2s cubic-bezier(.22,1,.36,1)';
-  if(dx<-44){setX(-88);fg.dataset.open='1'}else{setX(0);delete fg.dataset.open}};
- fg.addEventListener('pointerup',end);fg.addEventListener('pointercancel',end);
+ const end=(e,cancelled)=>{if(!drag)return;drag=false;
+  if(raf)cancelAnimationFrame(raf);raf=0;pending=null;
+  let v=0;
+  if(e&&isFinite(e.clientX)){moves.push({x:e.clientX,t:e.timeStamp});
+   const recent=moves.filter(m=>e.timeStamp-m.t<=90);
+   if(recent.length>1)v=(recent[recent.length-1].x-recent[0].x)/Math.max(1,recent[recent.length-1].t-recent[0].t)}
+  if(!cancelled&&raw<=-fullAt){
+   suppress=true;delete fg.dataset.open;fg.style.pointerEvents='none';
+   fg.style.transition=`transform .26s ${EASE}`;if(btn)btn.style.transition=`width .26s ${EASE},font-size .15s ease`;
+   apply(-wrap.clientWidth);dx=raw=-wrap.clientWidth;
+   const wait=matchMedia('(prefers-reduced-motion: reduce)').matches?0:260;
+   setTimeout(()=>{const oc=window.confirm;window.confirm=()=>true;
+    try{btn.click()}finally{window.confirm=oc}
+    if(fg.isConnected){fg.style.pointerEvents='';snap(0,false)}},wait);
+   return}
+  if(v>.5)snap(0,false);
+  else if(dx<-OPEN/2||(v<-.5&&dx<-16))snap(-OPEN,true);
+  else snap(0,false)};
+ fg.addEventListener('pointerup',e=>end(e,false));
+ fg.addEventListener('pointercancel',e=>end(e,true));
  fg.addEventListener('click',e=>{
-  if(wasOpen&&!suppress){fg.style.transition='transform .2s';setX(0);delete fg.dataset.open;wasOpen=false;e.preventDefault();e.stopPropagation();return}
+  if(wasOpen&&!suppress){snap(0,false);wasOpen=false;e.preventDefault();e.stopPropagation();return}
   if(suppress){e.preventDefault();e.stopPropagation();suppress=false}},true);
 })}
 function head(eyebrow,title){return `${eyebrow?`<div class="eyebrow">${eyebrow}</div>`:''}<h1>${title}</h1><div class="rule"></div>`}
@@ -352,7 +391,7 @@ function vSets(){const live=sets.filter(s=>!s.archived),arch=sets.filter(s=>s.ar
  if(live.length){h+=`<div class="pills" id="subjpills">${subs.map(x=>`<button class="pill ${subjFilter===x?'on':''}" data-subj="${esc(x)}" onclick="subjFilter=${arg(x)};render()">${esc(x)} ${x==='전체'?live.length:live.filter(s=>s.subject===x).length}</button>`).join('')}<div class="underline" id="subjul"></div></div>`;
   const wrongSubs=subs.slice(1).map(x=>[x,subjectWrongQuestions(x).length]).filter(([,n])=>n);
   if(wrongSubs.length)h+=`<div class="card"><b>과목별 오답 다시 풀기</b><div class="mut" style="margin-top:6px">해당 과목에서 틀린 문제만 모아 새 세트로 만들어요.</div><div class="btnrow">${wrongSubs.map(([x,n])=>`<button class="redsoft" onclick="makeSubjectWrongSet(${arg(x)})">${esc(x)} 오답 다시 풀기 ${n}</button>`).join('')}</div></div>`;
-  h+='<div class="swipehint">세트를 왼쪽으로 밀면 삭제할 수 있어요.</div>';
+  h+='<div class="swipehint">세트를 왼쪽으로 쭉 밀면 바로 삭제돼요.</div>';
   h+=shown.map(setCard).join('')||'<div class="card mut">이 과목 세트가 없어요.</div>';
  }else{h+=`<div class="empty"><div class="ic">📚</div><b>아직 세트가 없어요</b>
   <div class="mut">과목을 만들고 문제를 가져오면 여기서 풀 수 있어요.</div>
@@ -651,7 +690,7 @@ function finishQuiz(){if(!Q||Q.finished)return;const s=Q.set;
 function retryFromResult(){const id=Q.set.id;closeQuizSilent();startRetry(id)}
 function closeQuizSilent(){clearInterval(timerInt);$('quiz').classList.remove('on');document.body.style.overflow='';Q=null}
 function vConcepts(){let h=head('시험 직전 회독','개념');
- h+=`<div class="mut" style="margin:-6px 0 14px">주차별로 접었다 펼치며 외워요. 별표는 헷갈리는 개념 표시예요. 과목·주차·카드를 왼쪽으로 밀면 삭제할 수 있어요.</div>
+ h+=`<div class="mut" style="margin:-6px 0 14px">주차별로 접었다 펼치며 외워요. 별표는 헷갈리는 개념 표시예요. 과목·주차·카드를 왼쪽으로 쭉 밀면 바로 삭제돼요.</div>
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
  <input type="text" placeholder="개념 검색" value="${esc(cQuery)}" oninput="cQuery=this.value;render();const i=document.querySelector('.searchwrap input');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>`;
  const subs=['전체',...new Set(concepts.map(c=>c.subject||'기타'))];
@@ -726,7 +765,7 @@ function importConcepts(text,name){try{const d=parseJsonLoose(text);const arr=Ar
 function vWrongs(){let h=head('틀린 개념만 모아보기','오답노트');
  const active=wrongs.filter(w=>!w.mastered),mastered=wrongs.filter(w=>w.mastered);
  const topics=new Set(active.map(w=>w.concept)).size;
- h+=`<div class="mut" style="margin:-6px 0 14px">과목별·주제별로 누적돼요. 문제와 내 답은 보여주지 않고 핵심만 남겨요. 과목 카드를 왼쪽으로 밀면 삭제할 수 있어요.</div>
+ h+=`<div class="mut" style="margin:-6px 0 14px">과목별·주제별로 누적돼요. 문제와 내 답은 보여주지 않고 핵심만 남겨요. 과목 카드를 왼쪽으로 쭉 밀면 바로 삭제돼요.</div>
  <div class="stats three">
   <div class="stat"><b data-count="${active.reduce((n,w)=>n+w.count,0)}">0</b><span>누적 오답</span></div>
   <div class="stat"><b data-count="${topics}">0</b><span>주제 항목</span></div>
@@ -919,7 +958,7 @@ function deckCounts(d){const now=Date.now();let nw=0,learn=0,rev=0;
 function vDeck(){if(studyDeck)return vStudy();
  if(deckId)return vDeckDetail();
  let h=head('Anki 방식 간격 반복','단어 덱');
- h+=`<div class="mut" style="margin:-6px 0 14px">Again 5m · Hard 10m 고정, Good 30m · Easy 60m부터 누를 때마다 두 배로 늘어나요. 덱을 왼쪽으로 밀면 삭제할 수 있어요.</div>
+ h+=`<div class="mut" style="margin:-6px 0 14px">Again 5m · Hard 10m 고정, Good 30m · Easy 60m부터 누를 때마다 두 배로 늘어나요. 덱을 왼쪽으로 쭉 밀면 바로 삭제돼요.</div>
  <button class="dark bigbtn" onclick="pickFile('.csv,.tsv,.txt,.json',importDeck)">덱 파일 올려서 만들기</button>
  <p class="mut">CSV·TSV·TXT(앞면,뒷면) 또는 JSON 파일을 올려요.</p>
  <div class="rowflex"><input type="text" id="deck-name" placeholder="새 덱 이름">
@@ -971,7 +1010,7 @@ function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;r
  <div class="searchwrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
  <input type="text" id="card-q" placeholder="카드 검색" oninput="filterCards(this.value)"></div>
  <div class="btnrow" style="margin:0 0 14px;justify-content:center"><button onclick="shareDeck('${d.id}')">공유</button><button onclick="resetDeck('${d.id}')">초기화</button>
-</div><div class="swipehint">덱 삭제는 덱 목록에서 왼쪽으로 밀면 돼요.</div>
+</div><div class="swipehint">덱 삭제는 덱 목록에서 왼쪽으로 쭉 밀면 돼요.</div>
  <div id="cardlist">${d.cards.map(cardRow).join('')||'<div class="card mut">카드가 없어요.</div>'}</div>`}
 function cardRow(c){return swipeWrap(`<div class="card cardrow" data-text="${esc((c.front+' '+c.back).toLowerCase())}" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
  <div style="flex:1"><b>${esc(c.front)}</b><div class="mut">${esc(c.back)}</div></div>
