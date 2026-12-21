@@ -167,8 +167,9 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 label.fl{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 0 6px}
 textarea{min-height:110px;resize:vertical;line-height:1.55}
 .promptbox{background:var(--soft);border-radius:12px;padding:13px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:180px;overflow:auto}
-.swipewrap{position:relative;overflow:hidden;border-radius:14px;margin:10px 0;background:var(--red)}
-.swipewrap>.swipedel{position:absolute;top:0;right:0;bottom:0;width:88px;border:0;border-radius:0;background:var(--red);color:#fff;font-weight:800;font-size:15px;padding:0;transition:font-size .15s ease}
+.swipewrap{position:relative;overflow:hidden;border-radius:14px;margin:10px 0}
+.swipewrap>.swipedel{position:absolute;top:0;right:0;bottom:0;width:102px;border:0;border-radius:0;background:var(--red);color:#fff;font-weight:800;font-size:15px;padding:0 0 0 14px;visibility:hidden;transition:font-size .15s ease}
+.swipewrap.showdel>.swipedel{visibility:visible}
 .swipewrap.full>.swipedel{font-size:17px}
 .swipewrap>.swipedel:active{transform:none}
 .swipefg{position:relative;z-index:1;touch-action:pan-y;will-change:transform}
@@ -309,18 +310,24 @@ function swipeWrap(inner,action,cls=''){return `<div class="swipewrap ${cls}"><b
 function bindSwipes(){document.querySelectorAll('.swipefg').forEach(fg=>{
  const wrap=fg.parentElement,btn=wrap.querySelector('.swipedel');
  const OPEN=88,EASE='cubic-bezier(.32,.72,0,1)';
- let sx=0,sy=0,dx=0,raw=0,base=0,drag=false,decided=false,suppress=false,wasOpen=false,fullAt=160,raf=0,pending=null,moves=[],full=false;
- const apply=x=>{fg.style.transform=x?`translate3d(${x}px,0,0)`:'';if(btn)btn.style.width=Math.max(OPEN,-x)+'px';
+ let sx=0,sy=0,dx=0,raw=0,base=0,drag=false,decided=false,suppress=false,wasOpen=false,fullAt=160,raf=0,pending=null,moves=[],full=false,hideT=0;
+ const showDel=()=>{clearTimeout(hideT);wrap.classList.add('showdel')};
+ const hideDelSoon=()=>{clearTimeout(hideT);const wait=matchMedia('(prefers-reduced-motion: reduce)').matches?0:360;
+  hideT=setTimeout(()=>{if(!fg.dataset.open&&dx===0)wrap.classList.remove('showdel')},wait)};
+ const apply=x=>{fg.style.transform=x?`translate3d(${x}px,0,0)`:'';if(btn)btn.style.width=(Math.max(OPEN,-x)+14)+'px';if(x<0)showDel();
   const f=x<=-fullAt;if(f!==full){full=f;wrap.classList.toggle('full',f);if(f&&navigator.vibrate)try{navigator.vibrate(10)}catch(_){}}};
  const queue=x=>{pending=x;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pending!=null)apply(pending);pending=null})};
  const snap=(x,open)=>{if(raf)cancelAnimationFrame(raf);raf=0;pending=null;
   fg.style.transition=`transform .34s ${EASE}`;if(btn)btn.style.transition=`width .34s ${EASE},font-size .15s ease`;
   apply(x);dx=x;raw=x;
-  if(open)fg.dataset.open='1';else delete fg.dataset.open};
+  if(open)fg.dataset.open='1';else delete fg.dataset.open;
+  if(x===0)hideDelSoon()};
  const closeOthers=()=>document.querySelectorAll('.swipefg').forEach(o=>{if(o!==fg&&o.dataset.open){
   const ow=o.parentElement,ob=ow.querySelector('.swipedel');
   o.style.transition=`transform .34s ${EASE}`;o.style.transform='';delete o.dataset.open;ow.classList.remove('full');
-  if(ob){ob.style.transition=`width .34s ${EASE},font-size .15s ease`;ob.style.width=OPEN+'px'}}});
+  if(ob){ob.style.transition=`width .34s ${EASE},font-size .15s ease`;ob.style.width=(OPEN+14)+'px'}
+  setTimeout(()=>{if(!o.dataset.open&&!o.style.transform)ow.classList.remove('showdel')},
+   matchMedia('(prefers-reduced-motion: reduce)').matches?0:360)}});
  fg.addEventListener('pointerdown',e=>{
   if(e.target.closest('input,textarea,select'))return;
   closeOthers();
