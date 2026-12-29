@@ -269,7 +269,7 @@ function normalizeConcept(c){if(!c||typeof c!=='object')return null;
   confusable:c.confusable?String(c.confusable):'',badge:c.badge?String(c.badge):''}}
 function normalizeCard(c){if(!c||typeof c!=='object'||!String(c.front??'').trim())return null;
  return{id:safeId(c.id),front:String(c.front),back:String(c.back??''),extra:String(c.extra||''),
-  due:Number(c.due)||0,seen:!!c.seen,step:Number(c.step)||0,
+  due:Number(c.due)||0,seen:!!c.seen,step:Number(c.step)||0,lapses:Number(c.lapses)||0,weakCleared:Number(c.weakCleared)||0,
   good:Number(c.good)>0?Number(c.good):30,easy:Number(c.easy)>0?Number(c.easy):60}}
 function normalizeLifetime(L){const bySubj={};
  if(L&&typeof L==='object'&&L.bySubj&&typeof L.bySubj==='object')
@@ -983,6 +983,19 @@ function deckCounts(d){const now=Date.now();let nw=0,learn=0,rev=0;
 function deckBar(c){const pct=n=>c.total?Math.round(n/c.total*100):0,rate=pct(c.learn+c.rev);
  return `<div class="segbar"><i class="s-rev" style="width:${pct(c.rev)}%"></i><i class="s-learn" style="width:${pct(c.learn)}%"></i><i class="s-new" style="width:${pct(c.nw)}%"></i></div>
  <div class="learnrate">학습률 ${rate}% <span class="mut" style="font-weight:500">복습 ${pct(c.rev)}% · 학습 중 ${pct(c.learn)}% · 새 카드 ${pct(c.nw)}%</span></div>`}
+/* 약점 덱: 전체 덱 공통. Again/Hard 횟수(lapses)가 쌓인 카드가 자동 수집되고 많이 틀린 순 정렬.
+   자동으로 빠지지 않고 사용자가 빼면 그 시점 횟수(weakCleared)를 기록해 제외, 다시 틀리면 재진입 */
+const isWeak=c=>(Number(c.lapses)||0)>(Number(c.weakCleared)||0);
+function weakCards(){const out=[];decks.forEach(d=>d.cards.forEach(c=>{if(isWeak(c))out.push({c,deck:d})}));
+ return out.sort((a,b)=>(b.c.lapses-a.c.lapses)||String(a.c.front).localeCompare(String(b.c.front)))}
+function weakDeckObj(){return{id:'__weak__',name:'약점 덱',cards:weakCards().map(x=>x.c)}}
+function openWeakDeck(){studyDeck=weakDeckObj();deckId=null;
+ studyQueue=[...studyDeck.cards];nextCard();render()}
+function removeWeak(cid){let hit=null;decks.forEach(d=>d.cards.forEach(c=>{if(c.id===cid)hit=c}));
+ if(!hit)return;hit.weakCleared=Number(hit.lapses)||0;
+ studyQueue=studyQueue.filter(x=>x!==hit);
+ if(studyDeck&&studyDeck.id==='__weak__')studyDeck=weakDeckObj();
+ persist();if(studyDeck)nextCard();render();toast('약점 덱에서 뺐어요')}
 function vDeck(){if(studyDeck)return vStudy();
  if(deckId)return vDeckDetail();
  let h=head('Anki 방식 간격 반복','단어 덱');
@@ -992,6 +1005,13 @@ function vDeck(){if(studyDeck)return vStudy();
  <div class="rowflex"><input type="text" id="deck-name" placeholder="새 덱 이름">
  <button onclick="createDeck()">덱 만들기</button></div>`;
  if(!decks.length)h+='<div class="card mut">아직 덱이 없어요.</div>';
+ else{const wd=weakDeckObj(),wc=deckCounts(wd);
+  h+=`<div class="card deckcard" style="border:2px solid var(--red)"><div class="deckrow"><div class="deckmain">
+  <div class="sethead"><b>약점 덱</b><span class="badge">자주 틀린 단어 ${wc.total}장</span></div>
+  <div class="deckstats"><span style="color:var(--blue)">새 ${wc.nw}</span><span style="color:var(--red)">학습 ${wc.learn}</span><span style="color:var(--green)">복습 ${wc.rev}</span><span class="mut">전체 ${wc.total}</span></div>
+  ${deckBar(wc)}</div>
+  <div class="deckside"><button class="dark studybtn" ${wc.total?'':'disabled style="opacity:.4"'} onclick="openWeakDeck()">공부하기</button>
+  <div class="deckmini"><button class="small" onclick="deckId='__weak__';render()">덱 관리</button></div></div></div></div>`}
  const deckNum=d=>parseInt(String(d.name).match(/(\d+)$/)?.[1]||0);
  const deckMastered=d=>{const c=deckCounts(d);return c.total>0&&c.rev===c.total};
  const deckLabel=(d,g)=>g?`${g} ${deckNum(d)}`:String(d.name).replace(/^깔센토익[-\s]/,'').replace(/-/g,' ');
@@ -1053,7 +1073,8 @@ function openDeck(id){studyDeck=decks.find(d=>d.id===id);deckId=null;
  const now=Date.now();
  studyQueue=studyDeck?shuffleCards(studyDeck.cards.filter(c=>c.due<=now||(c.seen&&!c.step))):[];
  nextCard();render()}
-function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;return vDeck()}
+function vDeckDetail(){if(deckId==='__weak__')return vWeakDetail();
+ const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;return vDeck()}
  const c=deckCounts(d);
  return `<button onclick="deckId=null;render()">← 덱 목록</button>
  <div class="sethead" style="margin-top:14px"><h1 style="margin:0">${esc(d.name)}</h1>
@@ -1072,6 +1093,20 @@ function vDeckDetail(){const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;r
  <div class="btnrow" style="margin:0 0 14px;justify-content:center"><button onclick="shareDeck('${d.id}')">공유</button><button onclick="resetDeck('${d.id}')">초기화</button>
 </div><div class="swipehint">덱 삭제는 덱 목록에서 왼쪽으로 쭉 밀면 돼요.</div>
  <div id="cardlist">${d.cards.map(cardRow).join('')||'<div class="card mut">카드가 없어요.</div>'}</div>`}
+function vWeakDetail(){const list=weakCards(),wd=weakDeckObj(),c=deckCounts(wd);
+ let h=`<button onclick="deckId=null;render()">← 덱 목록</button>
+ <div class="sethead" style="margin-top:14px"><h1 style="margin:0">약점 덱</h1><span class="badge">자주 틀린 단어 ${c.total}장</span></div>
+ <div class="rule" style="margin-top:10px"></div>
+ <div class="mut" style="margin-bottom:12px">Again·Hard를 누른 단어가 자동으로 모이고 많이 틀린 순서예요. 외웠으면 직접 빼주세요. 다시 틀리면 다시 들어와요.</div>
+ ${deckBar(c)}
+ <button class="dark bigbtn" ${c.total?'':'disabled style="opacity:.4"'} onclick="openWeakDeck()">공부하기</button>
+ <div id="cardlist" style="margin-top:14px">`;
+ h+=list.length?list.map(({c:card,deck})=>`<div class="card cardrow" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
+  <div style="flex:1"><b>${esc(card.front.split('\n').slice(-1)[0])}</b> <span class="badge" style="background:var(--red);color:#fff">${card.lapses}회 틀림</span>
+  <div class="mut">${esc(card.back)}</div><div class="mut" style="font-size:12px">${esc(deck.name)}</div></div>
+  <button class="small" onclick="removeWeak('${card.id}')">약점 덱에서 빼기</button></div>`).join('')
+  :'<div class="card mut">아직 약점 단어가 없어요. 공부하다 Again·Hard를 누르면 여기에 모여요.</div>';
+ return h+'</div>'}
 function cardRow(c){return swipeWrap(`<div class="card cardrow" data-text="${esc((c.front+' '+c.back).toLowerCase())}" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
  <div style="flex:1"><b>${esc(c.front)}</b><div class="mut">${esc(c.back)}</div></div>
  <button class="small" style="font-size:16px" onclick="editCard('${c.id}')">✎</button></div>`,`deleteCard('${c.id}')`)}
@@ -1081,14 +1116,14 @@ function renameDeck(id){const d=decks.find(x=>x.id===id);const n=prompt('덱 이
  if(n&&n.trim()){d.name=n.trim();persist();render()}}
 function addCard(id){const d=decks.find(x=>x.id===id);const front=$('card-front').value.trim();
  if(!front){toast('앞면을 적어주세요');return}
- d.cards.push({id:uid(),front,back:$('card-back').value.trim(),extra:'',due:0,seen:false,step:0,good:30,easy:60});
+ d.cards.push({id:uid(),front,back:$('card-back').value.trim(),extra:'',due:0,seen:false,step:0,lapses:0,weakCleared:0,good:30,easy:60});
  persist();render();toast('카드가 추가됐어요')}
 function editCard(cid){const d=decks.find(x=>x.id===deckId);const c=d?.cards.find(x=>x.id===cid);if(!c)return;
  const f=prompt('앞면',c.front);if(f==null||!f.trim())return;const b=prompt('뒷면',c.back);if(b==null)return;
  c.front=f.trim();c.back=b;persist();render()}
 function deleteCard(cid){const d=decks.find(x=>x.id===deckId);if(!d||!confirm('이 카드를 삭제할까요?'))return;d.cards=d.cards.filter(x=>x.id!==cid);persist();render()}
 function resetDeck(id){if(!confirm('이 덱 진도를 초기화할까요?'))return;
- decks.find(x=>x.id===id).cards.forEach(c=>{c.due=0;c.seen=false;c.step=0;c.good=30;c.easy=60});
+ decks.find(x=>x.id===id).cards.forEach(c=>{c.due=0;c.seen=false;c.step=0;c.lapses=0;c.weakCleared=0;c.good=30;c.easy=60});
  persist();render();toast('진도가 초기화됐어요')}
 function deleteDeck(id){const d=decks.find(x=>x.id===id);if(!d||!confirm(`'${d.name}' 덱을 삭제할까요?`))return;
  decks=decks.filter(x=>x.id!==id);deckId=null;persist();render();toast('삭제됐어요')}
@@ -1110,6 +1145,7 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
    <div class="mean">${esc(card.back)}</div>
    ${card.extra?`<div class="extra">${esc(card.extra)}</div>`:''}</div>
  </div></div>`;
+ if(d.id==='__weak__')h+=`<button class="small" style="margin:10px auto 0;display:block" onclick="removeWeak('${card.id}')">약점 덱에서 빼기</button>`;
  if(!flipped)h+=`<button class="dark bigbtn" onclick="flipCard()">답 보기</button>`;
  else h+=`<div class="grades">
   <button class="g0" onclick="gradeCard(0)"><small>5m</small><b>Again</b></button>
@@ -1121,7 +1157,7 @@ function flipCard(){if(!flipped){flipped=true;render()}}
 function gradeCard(g){const c=studyCard;if(!c)return;
  c.good=Number(c.good)>0?Number(c.good):30;c.easy=Number(c.easy)>0?Number(c.easy):60;
  const mins=[5,10,c.good,c.easy][g];
- c.due=Date.now()+mins*60000;c.seen=true;c.step=g>=2?1:0;
+ c.due=Date.now()+mins*60000;c.seen=true;c.step=g>=2?1:0;if(g<2)c.lapses=(Number(c.lapses)||0)+1;
  if(g===2)c.good*=2;if(g===3)c.easy*=2;
  /* Again/Hard는 덱을 다 봐도 끝나지 않고 랜덤 위치로 돌아가 계속 나옴. Good/Easy만 완료 */
  studyQueue=studyQueue.filter(x=>x!==c);
