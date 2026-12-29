@@ -173,6 +173,11 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 .face .smallword{font-size:16px;color:var(--mut);font-weight:700;white-space:pre-line}
 .face .mean{font-size:24px;font-weight:700;line-height:1.5;margin-top:14px;padding-top:16px;border-top:1px solid var(--line);width:100%;white-space:pre-line}
 .face .extra{color:var(--mut);font-size:14px;line-height:1.55;margin-top:10px;white-space:pre-line}
+.meaningblock{width:100%}
+.meaningblock+.meaningblock{margin-top:30px}
+.meanline{display:flex;align-items:center;justify-content:center;gap:10px}
+.meanstar{border:none;background:none;box-shadow:none;font-size:26px;line-height:1;padding:2px 4px;flex:none}
+.meanex{color:var(--mut);font-size:14px;line-height:1.7;margin-top:10px;white-space:pre-line}
 .face.back{justify-content:flex-start;overflow-y:auto}
 .grades{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .grades button{border-radius:14px;padding:11px 2px;border:1px solid transparent}
@@ -270,7 +275,7 @@ function normalizeConcept(c){if(!c||typeof c!=='object')return null;
   confusable:c.confusable?String(c.confusable):'',badge:c.badge?String(c.badge):''}}
 function normalizeCard(c){if(!c||typeof c!=='object'||!String(c.front??'').trim())return null;
  return{id:safeId(c.id),front:String(c.front),back:String(c.back??''),extra:String(c.extra||''),
-  due:Number(c.due)||0,seen:!!c.seen,step:Number(c.step)||0,lapses:Number(c.lapses)||0,weakCleared:Number(c.weakCleared)||0,star:!!c.star,
+  due:Number(c.due)||0,seen:!!c.seen,step:Number(c.step)||0,lapses:Number(c.lapses)||0,weakCleared:Number(c.weakCleared)||0,star:!!c.star,starMeanings:[...new Set((Array.isArray(c.starMeanings)?c.starMeanings:[]).map(Number).filter(n=>Number.isInteger(n)&&n>=0))],
   good:Number(c.good)>0?Number(c.good):30,easy:Number(c.easy)>0?Number(c.easy):60}}
 function normalizeLifetime(L){const bySubj={};
  if(L&&typeof L==='object'&&L.bySubj&&typeof L.bySubj==='object')
@@ -987,16 +992,43 @@ function deckBar(c){const pct=n=>c.total?Math.round(n/c.total*100):0,rate=pct(c.
 /* 약점 덱: 파트별로 구성. Again/Hard 횟수(lapses)가 쌓인 카드 + 별표(star) 카드가 수집되고,
    파트 안에서 30장이 넘으면 새 칸(약점·동사 어휘 1, 2...)이 쭉 추가됨.
    자동으로 빠지지 않고 사용자가 빼면 별표를 끄고 그 시점 횟수(weakCleared)를 기록해 제외, 다시 틀리거나 별표를 누르면 재진입 */
-const isWeak=c=>!!c.star||(Number(c.lapses)||0)>(Number(c.weakCleared)||0);
+const CIRCLED='①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+/* 뒷면을 뜻 단위로 나눔: back의 ①②③ 줄이 뜻, extra의 같은 번호 줄이 그 뜻의 예문·해석.
+   번호가 없으면 뜻 1개. idx는 원래 뜻 번호(0부터)라 약점 덱에서 한 뜻만 보여도 별표가 원래 뜻에 붙음 */
+function parseMeanings(card){
+ const splitCircled=t=>{const lines=String(t||'').split('\n');const groups=[];let cur=null;
+  lines.forEach(l=>{const m=l.match(/^\s*([①-⑳])\s*/);
+   if(m){cur={idx:CIRCLED.indexOf(m[1]),lines:[l]};groups.push(cur)}
+   else if(cur)cur.lines.push(l);else if(l.trim()){cur={idx:0,lines:[l]};groups.push(cur)}});
+  return groups};
+ const backs=splitCircled(card.back),extras=splitCircled(card.extra);
+ if(!backs.length)return[{idx:0,back:'',extra:String(card.extra||'')}];
+ return backs.map((b,i)=>{const ex=extras.find(e=>e.idx===b.idx)||(extras.length===1&&backs.length===1?extras[0]:null);
+  return{idx:b.idx,back:b.lines.join('\n'),extra:ex?ex.lines.join('\n'):''}})}
+const starIdxs=c=>{const ms=parseMeanings(c);
+ if(c.star)return ms.map(m=>m.idx);
+ const set=new Set(Array.isArray(c.starMeanings)?c.starMeanings:[]);
+ return ms.map(m=>m.idx).filter(i=>set.has(i))};
+const hasStar=c=>starIdxs(c).length>0;
+const lapsesWeak=c=>(Number(c.lapses)||0)>(Number(c.weakCleared)||0);
+const isWeak=c=>hasStar(c)||lapsesWeak(c);
 function partOf(d){const m=String(d.name).match(/^깔센토익[-\s](.+?)[-\s]어휘[-\s]\d+$/);if(m)return m[1]+' 어휘';
  const m2=String(d.name).match(/^(.*\S)[-\s]\d+$/);return (m2?m2[1]:String(d.name)).replace(/^깔센토익[-\s]/,'').replace(/-/g,' ')}
-function weakCards(){const out=[];decks.forEach(d=>d.cards.forEach(c=>{if(isWeak(c))out.push({c,deck:d,part:partOf(d)})}));
- return out.sort((a,b)=>((b.c.lapses||0)-(a.c.lapses||0))||String(a.c.front).localeCompare(String(b.c.front)))}
+/* 약점 항목: Again/Hard로 들어온 카드는 전체 1칸, 별표만인 카드는 별표 친 뜻마다 1칸 */
+function weakCards(){const out=[];decks.forEach(d=>d.cards.forEach(c=>{
+  if(lapsesWeak(c))out.push({c,deck:d,part:partOf(d),meaning:null});
+  else starIdxs(c).forEach(idx=>out.push({c,deck:d,part:partOf(d),meaning:idx}))}));
+ return out.sort((a,b)=>((b.c.lapses||0)-(a.c.lapses||0))||String(a.c.front).localeCompare(String(b.c.front))||((a.meaning??-1)-(b.meaning??-1)))}
+/* 약점 덱에서 보여줄 카드: 뜻이 지정되면 그 뜻·예문만 담은 보기용 객체(원본 카드를 상속) */
+function meaningCard(item){const c=item.c;
+ if(item.meaning==null)return c;
+ const m=parseMeanings(c).find(x=>x.idx===item.meaning);if(!m)return c;
+ const v=Object.create(c);v.back=m.back;v.extra=m.extra;v._meaning=item.meaning;return v}
 function weakChunks(){const byPart=new Map();weakCards().forEach(x=>{if(!byPart.has(x.part))byPart.set(x.part,[]);byPart.get(x.part).push(x)});
  const chunks=[];byPart.forEach((list,part)=>{const total=Math.ceil(list.length/30);
   for(let i=0;i<total;i++){const slice=list.slice(i*30,(i+1)*30);
    chunks.push({id:'__weak__::'+encodeURIComponent(part)+'::'+i,part,idx:i,
-    name:'약점 · '+part+(total>1?' '+(i+1):''),items:slice,cards:slice.map(x=>x.c)})}});
+    name:'약점 · '+part+(total>1?' '+(i+1):''),items:slice,cards:slice.map(meaningCard)})}});
  return chunks}
 function weakDeckObj(chunkId){const chunks=weakChunks();
  const ch=chunkId?chunks.find(x=>x.id===chunkId):chunks[0];
@@ -1009,17 +1041,29 @@ function refreshWeakStudy(){if(!isWeakDeck(studyDeck))return;
  const ch=weakChunks().find(x=>x.part===studyDeck.part&&x.idx===studyDeck.idx)
   ||weakChunks().find(x=>x.part===studyDeck.part);
  studyDeck=ch?weakDeckObj(ch.id):{id:'__weak__',name:'약점 덱',cards:[],items:[]}}
-function removeWeak(cid){let hit=null;decks.forEach(d=>d.cards.forEach(c=>{if(c.id===cid)hit=c}));
- if(!hit)return;hit.star=false;hit.weakCleared=Number(hit.lapses)||0;
- studyQueue=studyQueue.filter(x=>x!==hit);
+const findCard=cid=>{let hit=null;decks.forEach(d=>d.cards.forEach(c=>{if(c.id===cid)hit=c}));return hit};
+/* meaning을 주면 그 뜻 별표만 끄고, 안 주면 카드 전체를 약점 덱에서 뺌 */
+function removeWeak(cid,meaning){const hit=findCard(cid);if(!hit)return;
+ if(meaning==null||meaning===undefined){hit.star=false;hit.starMeanings=[];hit.weakCleared=Number(hit.lapses)||0;
+  studyQueue=studyQueue.filter(x=>x.id!==cid)}
+ else{const rest=starIdxs(hit).filter(i=>i!==meaning);hit.star=false;hit.starMeanings=rest;
+  studyQueue=studyQueue.filter(x=>!(x.id===cid&&x._meaning===meaning))}
  refreshWeakStudy();
  persist();if(studyDeck)nextCard();render();toast('약점 덱에서 뺐어요')}
-function toggleCardStar(cid){let hit=null;decks.forEach(d=>d.cards.forEach(c=>{if(c.id===cid)hit=c}));
- if(!hit)return;
- if(hit.star){hit.star=false;hit.weakCleared=Number(hit.lapses)||0;
-  if(isWeakDeck(studyDeck)){studyQueue=studyQueue.filter(x=>x!==hit);refreshWeakStudy();nextCard()}
+/* 앞면 별표: 전체 뜻 별표 켜기/끄기 */
+function toggleCardStar(cid){const hit=findCard(cid);if(!hit)return;
+ if(hasStar(hit)){hit.star=false;hit.starMeanings=[];hit.weakCleared=Number(hit.lapses)||0;
+  if(isWeakDeck(studyDeck)){studyQueue=studyQueue.filter(x=>x.id!==cid);refreshWeakStudy();nextCard()}
   persist();render();toast('약점 덱에서 뺐어요')}
- else{hit.star=true;persist();render();toast('★ 약점 덱에 넣었어요')}}
+ else{hit.star=true;hit.starMeanings=[];persist();render();toast('★ 약점 덱에 넣었어요')}}
+/* 뒷면 뜻별 별표: 그 뜻과 예문만 약점 덱에 들어감 */
+function toggleMeaningStar(cid,idx){const hit=findCard(cid);if(!hit)return;
+ const cur=starIdxs(hit);
+ if(cur.includes(idx)){hit.star=false;hit.starMeanings=cur.filter(i=>i!==idx);
+  if(isWeakDeck(studyDeck)){studyQueue=studyQueue.filter(x=>!(x.id===cid&&x._meaning===idx));refreshWeakStudy();nextCard()}
+  persist();render();toast('약점 덱에서 뺐어요')}
+ else{hit.star=false;hit.starMeanings=[...cur,idx].sort((a,b)=>a-b);
+  persist();render();toast('★ 그 뜻만 약점 덱에 넣었어요')}}
 function vDeck(){if(studyDeck)return vStudy();
  if(deckId)return vDeckDetail();
  let h=head('Anki 방식 간격 반복','단어 덱');
@@ -1124,15 +1168,15 @@ function vWeakDetail(chunkId){const wd=weakDeckObj(chunkId),list=wd.items||[],c=
  let h=`<button onclick="deckId=null;render()">← 덱 목록</button>
  <div class="sethead" style="margin-top:14px"><h1 style="margin:0">${esc(wd.name)}</h1><span class="badge">${c.total}장</span></div>
  <div class="rule" style="margin-top:10px"></div>
- <div class="mut" style="margin-bottom:12px">Again·Hard를 누른 단어와 별표(★) 누른 단어가 파트별로 모여요. 30장이 넘으면 새 칸이 생겨요. 외웠으면 직접 빼주세요.</div>
+ <div class="mut" style="margin-bottom:12px">Again·Hard를 누른 단어와 별표(★) 누른 뜻이 파트별로 모여요. 30장이 넘으면 새 칸이 생겨요. 외웠으면 직접 빼주세요.</div>
  ${deckBar(c)}
  <button class="dark bigbtn" ${c.total?'':'disabled style="opacity:.4"'} onclick="openWeakDeck('${wd.id}')">공부하기</button>
  <div id="cardlist" style="margin-top:14px">`;
- h+=list.length?list.map(({c:card,deck})=>`<div class="card cardrow" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
-  <div style="flex:1"><b>${esc(card.front.split('\n').slice(-1)[0])}</b> ${card.star?'<span class="badge" style="background:var(--weak-badge);color:#fff">★ 별표</span> ':''}<span class="badge" style="background:var(--red);color:#fff">${card.lapses||0}회 틀림</span>
+ h+=list.length?list.map(item=>{const card=meaningCard(item),deck=item.deck;return`<div class="card cardrow" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
+  <div style="flex:1"><b>${esc(card.front.split('\n').slice(-1)[0])}</b> ${hasStar(card)?'<span class="badge" style="background:var(--weak-badge);color:#fff">★ 별표</span> ':''}<span class="badge" style="background:var(--red);color:#fff">${card.lapses||0}회 틀림</span>
   <div class="mut">${esc(card.back)}</div><div class="mut" style="font-size:12px">${esc(deck.name)}</div></div>
-  <button class="small" onclick="removeWeak('${card.id}')">약점 덱에서 빼기</button></div>`).join('')
-  :'<div class="card mut">아직 약점 단어가 없어요. 공부하다 Again·Hard나 별표(☆)를 누르면 여기에 모여요.</div>';
+  <button class="small" onclick="removeWeak('${card.id}'${item.meaning==null?'':','+item.meaning})">약점 덱에서 빼기</button></div>`}).join('')
+  :'<div class="card mut">아직 약점 단어가 없어요. 공부하다 Again·Hard를 누르거나 뜻 옆 별표(☆)를 누르면 그 뜻만 여기에 모여요.</div>';
  return h+'</div>'}
 function cardRow(c){return swipeWrap(`<div class="card cardrow" data-text="${esc((c.front+' '+c.back).toLowerCase())}" style="display:flex;gap:10px;align-items:center;padding:13px 16px">
  <div style="flex:1"><b>${esc(c.front)}</b><div class="mut">${esc(c.back)}</div></div>
@@ -1143,14 +1187,14 @@ function renameDeck(id){const d=decks.find(x=>x.id===id);const n=prompt('덱 이
  if(n&&n.trim()){d.name=n.trim();persist();render()}}
 function addCard(id){const d=decks.find(x=>x.id===id);const front=$('card-front').value.trim();
  if(!front){toast('앞면을 적어주세요');return}
- d.cards.push({id:uid(),front,back:$('card-back').value.trim(),extra:'',due:0,seen:false,step:0,lapses:0,weakCleared:0,star:false,good:30,easy:60});
+ d.cards.push({id:uid(),front,back:$('card-back').value.trim(),extra:'',due:0,seen:false,step:0,lapses:0,weakCleared:0,star:false,starMeanings:[],good:30,easy:60});
  persist();render();toast('카드가 추가됐어요')}
 function editCard(cid){const d=decks.find(x=>x.id===deckId);const c=d?.cards.find(x=>x.id===cid);if(!c)return;
  const f=prompt('앞면',c.front);if(f==null||!f.trim())return;const b=prompt('뒷면',c.back);if(b==null)return;
  c.front=f.trim();c.back=b;persist();render()}
 function deleteCard(cid){const d=decks.find(x=>x.id===deckId);if(!d||!confirm('이 카드를 삭제할까요?'))return;d.cards=d.cards.filter(x=>x.id!==cid);persist();render()}
 function resetDeck(id){if(!confirm('이 덱 진도를 초기화할까요?'))return;
- decks.find(x=>x.id===id).cards.forEach(c=>{c.due=0;c.seen=false;c.step=0;c.lapses=0;c.weakCleared=0;c.star=false;c.good=30;c.easy=60});
+ decks.find(x=>x.id===id).cards.forEach(c=>{c.due=0;c.seen=false;c.step=0;c.lapses=0;c.weakCleared=0;c.star=false;c.starMeanings=[];c.good=30;c.easy=60});
  persist();render();toast('진도가 초기화됐어요')}
 function deleteDeck(id){const d=decks.find(x=>x.id===id);if(!d||!confirm(`'${d.name}' 덱을 삭제할까요?`))return;
  decks=decks.filter(x=>x.id!==id);deckId=null;persist();render();toast('삭제됐어요')}
@@ -1167,15 +1211,15 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
   <b>지금 볼 카드가 없어요</b><div class="mut">복습 시간이 되면 다시 나타나요.</div>
   <button class="dark bigbtn" style="margin-top:16px" onclick="studyDeck=null;studyQueue=[];render()">덱 목록으로</button></div>`;
  const card=studyCard,src=isWeakDeck(d)?weakSourceName(card):'';
- const starBtn=`<button aria-label="별표" title="별표 누르면 약점 덱에 들어가요" style="position:absolute;top:48px;right:14px;z-index:2;border:none;background:none;box-shadow:none;font-size:30px;line-height:1;padding:4px;color:${card.star?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleCardStar('${card.id}')">${card.star?'★':'☆'}</button>`;
+ const starBtn=`<button aria-label="별표" title="별표 누르면 약점 덱에 들어가요" style="position:absolute;top:48px;right:14px;z-index:2;border:none;background:none;box-shadow:none;font-size:30px;line-height:1;padding:4px;color:${hasStar(card)?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleCardStar('${card.id}')">${hasStar(card)?'★':'☆'}</button>`;
  h+=`<div class="flashwrap"><div class="flash ${flipped?'flip':''}" onclick="flipCard()">
   <div class="face"><span class="badge" style="position:absolute;top:16px;left:16px">${card.seen?'복습':'새 카드'}</span>${!flipped&&src?`<span class="badge" style="position:absolute;top:16px;right:16px;background:var(--weak-soft);color:var(--weak-title)">${esc(src)}</span>`:''}${flipped?'':starBtn}
    <div class="word">${card.front.includes('\n')?`<span class="cat">${esc(card.front.split('\n')[0])}</span>${esc(card.front.split('\n').slice(1).join('\n'))}`:esc(card.front)}</div><div class="hint">탭해서 뒤집기</div></div>
-  <div class="face back">${flipped&&src?`<span class="badge" style="position:absolute;top:16px;right:16px;background:var(--weak-soft);color:var(--weak-title)">${esc(src)}</span>`:''}${flipped?starBtn:''}<div class="smallword">${esc(card.front.split('\n').slice(-1)[0])}</div>
-   <div class="mean">${esc(card.back)}</div>
-   ${card.extra?`<div class="extra">${esc(card.extra)}</div>`:''}</div>
+  <div class="face back">${flipped&&src?`<span class="badge" style="position:absolute;top:16px;right:16px;background:var(--weak-soft);color:var(--weak-title)">${esc(src)}</span>`:''}<div class="smallword">${esc(card.front.split('\n').slice(-1)[0])}</div>
+   <div class="mean">${flipped?parseMeanings(card).map(m=>{const on=starIdxs(card).includes(m.idx);
+     return `<div class="meaningblock"><div class="meanline"><span>${esc(m.back)}</span><button class="meanstar" aria-label="이 뜻 별표" title="이 뜻만 약점 덱에 넣어요" style="color:${on?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleMeaningStar('${card.id}',${m.idx})">${on?'★':'☆'}</button></div>${m.extra?`<div class="meanex">${esc(m.extra)}</div>`:''}</div>`}).join(''):''}</div></div>
  </div></div>`;
- if(isWeakDeck(d))h+=`<button class="small" style="margin:10px auto 0;display:block" onclick="removeWeak('${card.id}')">약점 덱에서 빼기</button>`;
+ if(isWeakDeck(d))h+=`<button class="small" style="margin:10px auto 0;display:block" onclick="removeWeak('${card.id}'${card._meaning==null?'':','+card._meaning})">약점 덱에서 빼기</button>`;
  if(!flipped)h+=`<button class="dark bigbtn" onclick="flipCard()">답 보기</button>`;
  else h+=`<div class="grades">
   <button class="g0" onclick="gradeCard(0)"><small>5m</small><b>Again</b></button>
@@ -1184,14 +1228,14 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
   <button class="g3" onclick="gradeCard(3)"><small>${fmtMin(card.easy)}</small><b>Easy</b></button></div>`;
  return h}
 function flipCard(){if(!flipped){flipped=true;render()}}
-function gradeCard(g){const c=studyCard;if(!c)return;
+function gradeCard(g){const view=studyCard;if(!view)return;const c=findCard(view.id)||view;
  c.good=Number(c.good)>0?Number(c.good):30;c.easy=Number(c.easy)>0?Number(c.easy):60;
  const mins=[5,10,c.good,c.easy][g];
  c.due=Date.now()+mins*60000;c.seen=true;c.step=g>=2?1:0;if(g<2)c.lapses=(Number(c.lapses)||0)+1;
  if(g===2)c.good*=2;if(g===3)c.easy*=2;
  /* Again/Hard는 덱을 다 봐도 끝나지 않고 랜덤 위치로 돌아가 계속 나옴. Good/Easy만 완료 */
- studyQueue=studyQueue.filter(x=>x!==c);
- if(g<2)studyQueue.splice(studyQueue.length?1+Math.floor(Math.random()*studyQueue.length):0,0,c);
+ studyQueue=studyQueue.filter(x=>x!==view);
+ if(g<2)studyQueue.splice(studyQueue.length?1+Math.floor(Math.random()*studyQueue.length):0,0,view);
  persist();nextCard();render()}
 document.addEventListener('keydown',e=>{if(!studyDeck||tab!=='deck')return;
  if($('mypanel').classList.contains('open')||$('sheetroot').innerHTML||$('quiz').classList.contains('on'))return;
