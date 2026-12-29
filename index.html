@@ -149,6 +149,18 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 .segbar i{display:block;height:100%;transition:width .3s}
 .segbar .s-new{background:var(--blue)}.segbar .s-learn{background:var(--red)}.segbar .s-rev{background:var(--green)}
 .learnrate{font-size:13px;font-weight:700}
+.card.deckcard,.card.deckgroup{padding:10px 12px;margin:6px 0;border-radius:12px}
+.deckrow{display:flex;gap:10px;align-items:stretch}
+.deckmain{flex:1;min-width:0}
+.deckmain .sethead b,.deckgroup .sethead b{font-size:15px}
+.deckmain .deckstats{gap:9px;font-size:12.5px;margin:4px 0 0}
+.deckmain .segbar,.deckgroup .segbar{height:7px;margin:6px 0 4px}
+.deckmain .learnrate,.deckgroup .learnrate{font-size:12px;line-height:1.35}
+.deckside{flex:none;width:88px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.deckside .studybtn{width:100%;padding:10px 4px;font-size:14px;border-radius:10px}
+.deckmini{display:flex;gap:4px}
+.deckmini button{flex:1;padding:5px 1px;font-size:11.5px;border-radius:8px;white-space:nowrap}
+.deckgroup .decktoggle{font-size:12px;margin-top:3px}
 .flashwrap{perspective:1200px;margin:14px 0}
 .flash{position:relative;height:52dvh;min-height:300px;transform-style:preserve-3d;transition:transform .42s cubic-bezier(.22,1,.36,1);cursor:pointer}
 .flash.flip{transform:rotateY(180deg)}
@@ -984,13 +996,11 @@ function vDeck(){if(studyDeck)return vStudy();
  const deckMastered=d=>{const c=deckCounts(d);return c.total>0&&c.rev===c.total};
  const deckLabel=(d,g)=>g?`${g} ${deckNum(d)}`:String(d.name).replace(/^깔센토익[-\s]/,'').replace(/-/g,' ');
  const deckCard=(d,g)=>{const c=deckCounts(d),mastered=c.total>0&&c.rev===c.total;
-  return swipeWrap(`<div class="card"><div class="sethead"><b>${esc(deckLabel(d,g))}</b><span>${mastered?'<span class="badge" style="background:var(--green);color:#fff">완료</span> ':''}<span class="badge">${c.total}장</span></span></div>
-  <div class="deckstats"><span style="color:var(--blue)">새 ${c.nw}</span>
-  <span style="color:var(--red)">학습 ${c.learn}</span>
-  <span style="color:var(--green)">복습 ${c.rev}</span><span class="mut">전체 ${c.total}</span></div>
-  ${deckBar(c)}
-  <button class="dark bigbtn" style="margin-top:10px" onclick="openDeck('${d.id}')">공부하기</button>
-  <div class="cardactions"><button class="small" onclick="shareDeck('${d.id}')">공유</button><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div>`,`deleteDeck('${d.id}')`)};
+  return swipeWrap(`<div class="card deckcard"><div class="deckrow"><div class="deckmain"><div class="sethead"><b>${esc(deckLabel(d,g))}</b><span>${mastered?'<span class="badge" style="background:var(--green);color:#fff">완료</span> ':''}<span class="badge">${c.total}장</span></span></div>
+  <div class="deckstats"><span style="color:var(--blue)">새 ${c.nw}</span><span style="color:var(--red)">학습 ${c.learn}</span><span style="color:var(--green)">복습 ${c.rev}</span><span class="mut">전체 ${c.total}</span></div>
+  ${deckBar(c)}</div>
+  <div class="deckside"><button class="dark studybtn" onclick="openDeck('${d.id}')">공부하기</button>
+  <div class="deckmini"><button class="small" onclick="shareDeck('${d.id}')">공유</button><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div></div></div>`,`deleteDeck('${d.id}')`)};
  /* 같은 분야 덱(예: 깔센토익-명사-어휘-1, -2...)은 분야 헤더를 누르면 아래로 펼쳐지는 접이식 그룹으로 묶음 */
  const groupOf=n=>{const m=String(n).match(/^깔센토익[-\s](.+?)[-\s]어휘[-\s]\d+$/);if(m)return m[1]+' 어휘';
   const m2=String(n).match(/^(.*\S)[-\s]\d+$/);return m2?m2[1].replace(/-/g,' '):null};
@@ -1004,9 +1014,9 @@ function vDeck(){if(studyDeck)return vStudy();
    const sorted=[...members].sort((a,b)=>((deckMastered(a)?1:0)-(deckMastered(b)?1:0))||(deckNum(a)-deckNum(b)));
    const total=sorted.reduce((t,x)=>t+x.cards.length,0),open=openDeckGroups.has(g);
    const gc=sorted.reduce((a,x)=>{const c=deckCounts(x);a.nw+=c.nw;a.learn+=c.learn;a.rev+=c.rev;a.total+=c.total;return a},{nw:0,learn:0,rev:0,total:0});
-   h+=`<div class="card" style="cursor:pointer" onclick="toggleDeckGroup('${esc(g)}')"><div class="sethead"><b>${esc(g)}</b><span class="badge">${sorted.length}개 덱 · ${total}장</span></div>
+   h+=`<div class="card deckgroup" style="cursor:pointer" onclick="toggleDeckGroup('${esc(g)}')"><div class="sethead"><b>${esc(g)}</b><span class="badge">${sorted.length}개 덱 · ${total}장</span></div>
    ${deckBar(gc)}
-   <div class="mut" style="margin-top:6px">${open?'▲ 접기':'▼ 눌러서 덱 목록 펼치기'}</div></div>`;
+   <div class="mut decktoggle">${open?'▲ 접기':'▼ 눌러서 덱 목록 펼치기'}</div></div>`;
    if(open)h+=`<div style="margin-left:14px;border-left:3px solid var(--line);padding-left:10px">${sorted.map(x=>deckCard(x,g)).join('')}</div>`;
   }else{rendered.add(d.id);h+=deckCard(d)}});
  return h}
