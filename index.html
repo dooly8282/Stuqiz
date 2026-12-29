@@ -986,9 +986,9 @@ function deckCounts(d){const now=Date.now();let nw=0,learn=0,rev=0;
  /* 파랑=새 카드, 빨강=Again/Hard 학습 중, 초록=Good/Easy 익힌 카드. 복습 예정 시간과 무관하게 상태대로 세야 숫자가 바로 변동함 */
  d.cards.forEach(c=>{if(!c.seen)nw++;else if(c.step)rev++;else learn++});
  return{nw,learn,rev,total:d.cards.length,due:d.cards.filter(c=>c.due<=now||(c.seen&&!c.step)).length}}
-function deckBar(c){const pct=n=>c.total?Math.round(n/c.total*100):0,rate=pct(c.learn+c.rev);
- return `<div class="segbar"><i class="s-rev" style="width:${pct(c.rev)}%"></i><i class="s-learn" style="width:${pct(c.learn)}%"></i><i class="s-new" style="width:${pct(c.nw)}%"></i></div>
- <div class="learnrate">학습률 ${rate}%</div>`}
+function deckBar(c,hideRate=false){const pct=n=>c.total?Math.round(n/c.total*100):0,rate=pct(c.learn+c.rev);
+ return `<div class="segbar"><i class="s-rev" style="width:${pct(c.rev)}%"></i><i class="s-learn" style="width:${pct(c.learn)}%"></i><i class="s-new" style="width:${pct(c.nw)}%"></i></div>${hideRate?'':`
+ <div class="learnrate">학습률 ${rate}%</div>`}`}
 /* 약점 덱: 파트별로 구성. Again/Hard 횟수(lapses)가 쌓인 카드 + 별표(star) 카드가 수집되고,
    파트 안에서 30장이 넘으면 새 칸(약점·동사 어휘 1, 2...)이 쭉 추가됨.
    자동으로 빠지지 않고 사용자가 빼면 별표를 끄고 그 시점 횟수(weakCleared)를 기록해 제외, 다시 틀리거나 별표를 누르면 재진입 */
@@ -1206,7 +1206,7 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
  let h=`<div class="sethead"><button onclick="studyDeck=null;studyQueue=[];render()">← 덱 목록</button>
  <b>${esc(d.name)}</b><span style="font-size:13px;font-weight:700">
  <span style="color:var(--blue)">${c.nw}</span> · <span style="color:var(--red)">${c.learn}</span> · <span style="color:var(--green)">${c.rev}</span></span></div>
- ${deckBar(c)}`;
+ ${deckBar(c,true)}`;
  if(!studyCard)return h+`<div class="empty" style="margin-top:20px"><div class="ic">🎉</div>
   <b>지금 볼 카드가 없어요</b><div class="mut">복습 시간이 되면 다시 나타나요.</div>
   <button class="dark bigbtn" style="margin-top:16px" onclick="studyDeck=null;studyQueue=[];render()">덱 목록으로</button></div>`;
@@ -1219,7 +1219,6 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
    <div class="mean">${flipped?parseMeanings(card).map(m=>{const on=starIdxs(card).includes(m.idx);
      return `<div class="meaningblock"><div class="meanline"><span>${esc(m.back)}</span><button class="meanstar" aria-label="이 뜻 별표" title="이 뜻만 약점 덱에 넣어요" style="color:${on?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleMeaningStar('${card.id}',${m.idx})">${on?'★':'☆'}</button></div>${m.extra?`<div class="meanex">${esc(m.extra)}</div>`:''}</div>`}).join(''):''}</div></div>
  </div></div>`;
- if(isWeakDeck(d))h+=`<button class="small" style="margin:10px auto 0;display:block" onclick="removeWeak('${card.id}'${card._meaning==null?'':','+card._meaning})">약점 덱에서 빼기</button>`;
  if(!flipped)h+=`<button class="dark bigbtn" onclick="flipCard()">답 보기</button>`;
  else h+=`<div class="grades">
   <button class="g0" onclick="gradeCard(0)"><small>5m</small><b>Again</b></button>
