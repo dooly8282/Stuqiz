@@ -999,19 +999,20 @@ function removeWeak(cid){let hit=null;decks.forEach(d=>d.cards.forEach(c=>{if(c.
 function vDeck(){if(studyDeck)return vStudy();
  if(deckId)return vDeckDetail();
  let h=head('Anki 방식 간격 반복','단어 덱');
+ /* 약점 덱은 단어 덱 탭 맨 위, 주황색으로 구분 */
+ if(decks.length){const wd=weakDeckObj(),wc=deckCounts(wd);
+  h+=`<div class="card deckcard" style="border:2px solid #f97316;background:linear-gradient(135deg,#fff7ed,#ffedd5)"><div class="deckrow"><div class="deckmain">
+  <div class="sethead"><b style="color:#ea580c">약점 덱</b><span class="badge" style="background:#f97316;color:#fff">자주 틀린 단어 ${wc.total}장</span></div>
+  <div class="deckstats"><span style="color:var(--blue)">새 ${wc.nw}</span><span style="color:var(--red)">학습 ${wc.learn}</span><span style="color:var(--green)">복습 ${wc.rev}</span><span class="mut">전체 ${wc.total}</span></div>
+  ${deckBar(wc)}</div>
+  <div class="deckside"><button class="dark studybtn" style="background:#f97316;border-color:#f97316;${wc.total?'':'opacity:.4'}" ${wc.total?'':'disabled'} onclick="openWeakDeck()">공부하기</button>
+  <div class="deckmini"><button class="small" style="border-color:#fdba74;color:#c2410c" onclick="deckId='__weak__';render()">덱 관리</button></div></div></div></div>`}
  h+=`<div class="mut" style="margin:-6px 0 14px">Again 5m · Hard 10m 고정, Good 30m · Easy 60m부터 누를 때마다 두 배로 늘어나요. 덱을 왼쪽으로 쭉 밀면 바로 삭제돼요.</div>
  <button class="dark bigbtn" onclick="pickFile('.csv,.tsv,.txt,.json',importDeck)">덱 파일 올려서 만들기</button>
  <p class="mut">CSV·TSV·TXT(앞면,뒷면) 또는 JSON 파일을 올려요.</p>
  <div class="rowflex"><input type="text" id="deck-name" placeholder="새 덱 이름">
  <button onclick="createDeck()">덱 만들기</button></div>`;
  if(!decks.length)h+='<div class="card mut">아직 덱이 없어요.</div>';
- else{const wd=weakDeckObj(),wc=deckCounts(wd);
-  h+=`<div class="card deckcard" style="border:2px solid var(--red)"><div class="deckrow"><div class="deckmain">
-  <div class="sethead"><b>약점 덱</b><span class="badge">자주 틀린 단어 ${wc.total}장</span></div>
-  <div class="deckstats"><span style="color:var(--blue)">새 ${wc.nw}</span><span style="color:var(--red)">학습 ${wc.learn}</span><span style="color:var(--green)">복습 ${wc.rev}</span><span class="mut">전체 ${wc.total}</span></div>
-  ${deckBar(wc)}</div>
-  <div class="deckside"><button class="dark studybtn" ${wc.total?'':'disabled style="opacity:.4"'} onclick="openWeakDeck()">공부하기</button>
-  <div class="deckmini"><button class="small" onclick="deckId='__weak__';render()">덱 관리</button></div></div></div></div>`}
  const deckNum=d=>parseInt(String(d.name).match(/(\d+)$/)?.[1]||0);
  const deckMastered=d=>{const c=deckCounts(d);return c.total>0&&c.rev===c.total};
  const deckLabel=(d,g)=>g?`${g} ${deckNum(d)}`:String(d.name).replace(/^깔센토익[-\s]/,'').replace(/-/g,' ');
