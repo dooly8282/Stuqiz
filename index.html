@@ -144,7 +144,8 @@ nav button.on{color:var(--ink);font-weight:700}nav button.on svg{stroke-width:2.
 @media(prefers-color-scheme:dark){.confuse{background:#38300f;border-color:var(--amber)}}
 table.cmp{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0;display:block;overflow-x:auto}
 table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-align:left;white-space:nowrap;background:var(--card)}
-.deckstats{display:flex;gap:14px;font-size:13px;margin:8px 0 2px;flex-wrap:wrap}
+.deckstats{display:flex;align-items:baseline;gap:14px;font-size:13px;line-height:1.2;margin:8px 0 2px;flex-wrap:wrap}
+.deckstats span{line-height:1.2}
 .segbar{display:flex;height:9px;border-radius:99px;overflow:hidden;background:var(--soft);margin:10px 0 6px}
 .segbar i{display:block;height:100%;transition:width .3s}
 .segbar .s-new{background:var(--blue)}.segbar .s-learn{background:var(--red)}.segbar .s-rev{background:var(--green)}
@@ -982,7 +983,7 @@ function deckCounts(d){const now=Date.now();let nw=0,learn=0,rev=0;
  return{nw,learn,rev,total:d.cards.length,due:d.cards.filter(c=>c.due<=now||(c.seen&&!c.step)).length}}
 function deckBar(c){const pct=n=>c.total?Math.round(n/c.total*100):0,rate=pct(c.learn+c.rev);
  return `<div class="segbar"><i class="s-rev" style="width:${pct(c.rev)}%"></i><i class="s-learn" style="width:${pct(c.learn)}%"></i><i class="s-new" style="width:${pct(c.nw)}%"></i></div>
- <div class="learnrate">학습률 ${rate}% <span class="mut" style="font-weight:500">복습 ${pct(c.rev)}% · 학습 중 ${pct(c.learn)}% · 새 카드 ${pct(c.nw)}%</span></div>`}
+ <div class="learnrate">학습률 ${rate}%</div>`}
 /* 약점 덱: 전체 덱 공통. Again/Hard 횟수(lapses)가 쌓인 카드가 자동 수집되고 많이 틀린 순 정렬.
    자동으로 빠지지 않고 사용자가 빼면 그 시점 횟수(weakCleared)를 기록해 제외, 다시 틀리면 재진입 */
 const isWeak=c=>(Number(c.lapses)||0)>(Number(c.weakCleared)||0);
@@ -999,7 +1000,12 @@ function removeWeak(cid){let hit=null;decks.forEach(d=>d.cards.forEach(c=>{if(c.
 function vDeck(){if(studyDeck)return vStudy();
  if(deckId)return vDeckDetail();
  let h=head('Anki 방식 간격 반복','단어 덱');
- /* 약점 덱은 단어 덱 탭 맨 위, 주황색으로 구분 */
+ h+=`<div class="mut" style="margin:-6px 0 14px">Again 5m · Hard 10m 고정, Good 30m · Easy 60m부터 누를 때마다 두 배로 늘어나요. 덱을 왼쪽으로 쭉 밀면 바로 삭제돼요.</div>
+ <button class="dark bigbtn" onclick="pickFile('.csv,.tsv,.txt,.json',importDeck)">덱 파일 올려서 만들기</button>
+ <p class="mut">CSV·TSV·TXT(앞면,뒷면) 또는 JSON 파일을 올려요.</p>
+ <div class="rowflex"><input type="text" id="deck-name" placeholder="새 덱 이름">
+ <button onclick="createDeck()">덱 만들기</button></div>`;
+ /* 약점 덱은 새 덱 만들기 줄 바로 뒤, 주황색으로 구분 */
  if(decks.length){const wd=weakDeckObj(),wc=deckCounts(wd);
   h+=`<div class="card deckcard" style="border:2px solid #f97316;background:linear-gradient(135deg,#fff7ed,#ffedd5)"><div class="deckrow"><div class="deckmain">
   <div class="sethead"><b style="color:#ea580c">약점 덱</b><span class="badge" style="background:#f97316;color:#fff">자주 틀린 단어 ${wc.total}장</span></div>
@@ -1007,11 +1013,6 @@ function vDeck(){if(studyDeck)return vStudy();
   ${deckBar(wc)}</div>
   <div class="deckside"><button class="dark studybtn" style="background:#f97316;border-color:#f97316;${wc.total?'':'opacity:.4'}" ${wc.total?'':'disabled'} onclick="openWeakDeck()">공부하기</button>
   <div class="deckmini"><button class="small" style="border-color:#fdba74;color:#c2410c" onclick="deckId='__weak__';render()">덱 관리</button></div></div></div></div>`}
- h+=`<div class="mut" style="margin:-6px 0 14px">Again 5m · Hard 10m 고정, Good 30m · Easy 60m부터 누를 때마다 두 배로 늘어나요. 덱을 왼쪽으로 쭉 밀면 바로 삭제돼요.</div>
- <button class="dark bigbtn" onclick="pickFile('.csv,.tsv,.txt,.json',importDeck)">덱 파일 올려서 만들기</button>
- <p class="mut">CSV·TSV·TXT(앞면,뒷면) 또는 JSON 파일을 올려요.</p>
- <div class="rowflex"><input type="text" id="deck-name" placeholder="새 덱 이름">
- <button onclick="createDeck()">덱 만들기</button></div>`;
  if(!decks.length)h+='<div class="card mut">아직 덱이 없어요.</div>';
  const deckNum=d=>parseInt(String(d.name).match(/(\d+)$/)?.[1]||0);
  const deckMastered=d=>{const c=deckCounts(d);return c.total>0&&c.rev===c.total};
@@ -1130,6 +1131,8 @@ function deleteDeck(id){const d=decks.find(x=>x.id===id);if(!d||!confirm(`'${d.n
  decks=decks.filter(x=>x.id!==id);deckId=null;persist();render();toast('삭제됐어요')}
 function nextCard(){studyCard=studyQueue[0]||null;flipped=false}
 const fmtMin=m=>{m=Number(m)>0?Number(m):30;return m<60?m+'m':m<1440?(m/60)+'h':(m/1440)+'d'};
+function deckDisplayName(d){if(!d)return'';const m=String(d.name).match(/^깔센토익[-\s](.+?)[-\s]어휘[-\s](\d+)$/);if(m)return `${m[1]} 어휘 ${m[2]}`;return String(d.name).replace(/^깔센토익[-\s]/,'').replace(/-/g,' ')}
+function weakSourceName(card){const hit=decks.find(d=>d.cards.some(c=>c===card||c.id===card.id));return hit?deckDisplayName(hit):''}
 function vStudy(){const d=studyDeck,c=deckCounts(d);
  let h=`<div class="sethead"><button onclick="studyDeck=null;studyQueue=[];render()">← 덱 목록</button>
  <b>${esc(d.name)}</b><span style="font-size:13px;font-weight:700">
@@ -1138,11 +1141,11 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
  if(!studyCard)return h+`<div class="empty" style="margin-top:20px"><div class="ic">🎉</div>
   <b>지금 볼 카드가 없어요</b><div class="mut">복습 시간이 되면 다시 나타나요.</div>
   <button class="dark bigbtn" style="margin-top:16px" onclick="studyDeck=null;studyQueue=[];render()">덱 목록으로</button></div>`;
- const card=studyCard;
+ const card=studyCard,src=d.id==='__weak__'?weakSourceName(card):'';
  h+=`<div class="flashwrap"><div class="flash ${flipped?'flip':''}" onclick="flipCard()">
-  <div class="face"><span class="badge" style="position:absolute;top:16px;left:16px">${card.seen?'복습':'새 카드'}</span>
+  <div class="face"><span class="badge" style="position:absolute;top:16px;left:16px">${card.seen?'복습':'새 카드'}</span>${src?`<span class="badge" style="position:absolute;top:16px;right:16px;background:#ffedd5;color:#c2410c">${esc(src)}</span>`:''}
    <div class="word">${card.front.includes('\n')?`<span class="cat">${esc(card.front.split('\n')[0])}</span>${esc(card.front.split('\n').slice(1).join('\n'))}`:esc(card.front)}</div><div class="hint">탭해서 뒤집기</div></div>
-  <div class="face back"><div class="smallword">${esc(card.front.split('\n').slice(-1)[0])}</div>
+  <div class="face back">${src?`<span class="badge" style="position:absolute;top:16px;right:16px;background:#ffedd5;color:#c2410c">${esc(src)}</span>`:''}<div class="smallword">${esc(card.front.split('\n').slice(-1)[0])}</div>
    <div class="mean">${esc(card.back)}</div>
    ${card.extra?`<div class="extra">${esc(card.extra)}</div>`:''}</div>
  </div></div>`;
