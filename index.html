@@ -25,13 +25,14 @@ h1{margin:4px 0 10px;font-size:32px;font-weight:400;letter-spacing:1px;line-heig
 .stat b{display:block;font-size:21px;font-weight:800}.stat span{font-size:11.5px;color:var(--mut)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:10px 0}
 .mut{color:var(--mut);font-size:13px;line-height:1.55}
+p.mut{margin:8px 0}
 .view{display:none}.view.on{display:block}
 .view.tabslide{animation:vin .32s cubic-bezier(.22,1,.36,1)}
 .view.tabslide.fromL{animation-name:vinL}
 @keyframes vin{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
 @keyframes vinL{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:30}
-nav button{border:0;border-radius:0;background:none;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:500;color:var(--mut)}
+nav button{border:0;border-radius:0;background:none;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.2;font-weight:500;color:var(--mut)}
 nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--ink);font-weight:700}nav button.on svg{stroke-width:2.4}
 .pills{position:relative;display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}
@@ -42,6 +43,11 @@ nav button.on{color:var(--ink);font-weight:700}nav button.on svg{stroke-width:2.
 .badge.red{background:var(--red-soft);color:var(--red)}.badge.green{background:var(--green-soft);color:var(--green)}
 .sethead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .sethead b{font-size:17px}
+.sethead .badge{flex:none}
+.studyhead{align-items:flex-start}
+.studyhead>button{margin-top:-7px;flex:none}
+.studyhead>b{line-height:1.2;text-align:center;min-width:0}
+.studyhead .studycounts{padding-top:3px;flex:none}
 .bar{height:7px;background:var(--soft);border-radius:99px;overflow:hidden;margin:12px 0 8px}
 .bar i{display:block;height:100%;background:var(--green);border-radius:99px;}
 .btnrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -146,6 +152,7 @@ table.cmp{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0;disp
 table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-align:left;white-space:nowrap;background:var(--card)}
 .deckstats{display:flex;align-items:baseline;gap:14px;font-size:13px;line-height:1.2;margin:8px 0 2px;flex-wrap:wrap}
 .deckstats span{line-height:1.2}
+.deckstats .mut{font-size:inherit;line-height:1.2}
 .segbar{display:flex;height:9px;border-radius:99px;overflow:hidden;background:var(--soft);margin:10px 0 6px}
 .segbar i{display:block;height:100%;transition:width .3s}
 .segbar .s-new{background:var(--blue)}.segbar .s-learn{background:var(--red)}.segbar .s-rev{background:var(--green)}
@@ -156,7 +163,7 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 .deckmain .sethead b,.deckgroup .sethead b{font-size:15px}
 .deckmain .deckstats{gap:9px;font-size:12.5px;margin:4px 0 0}
 .deckmain .segbar,.deckgroup .segbar{height:7px;margin:6px 0 4px}
-.deckmain .learnrate,.deckgroup .learnrate{font-size:12px;line-height:1.35}
+.deckmain .learnrate,.deckgroup .learnrate{font-size:12px;line-height:1.2}
 .deckside{flex:none;width:88px;display:flex;flex-direction:column;justify-content:center;gap:6px}
 .deckside .studybtn{width:100%;padding:10px 4px;font-size:14px;border-radius:10px}
 .deckmini{display:flex;gap:4px}
@@ -187,11 +194,14 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 @media(prefers-color-scheme:dark){.g0{background:#3a1f24}.g1{background:#38300f}.g2{background:#173327}.g3{background:#1d2c4d}}
 #toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,0);background:#1B2A4A;color:#fff;padding:12px 20px;border-radius:14px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;z-index:80;max-width:88vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
-.rowflex{display:flex;gap:8px;align-items:center}.rowflex>*{flex:1}.rowflex>button{flex:none}
+.rowflex{display:flex;gap:8px;align-items:stretch}
+.rowflex>button{display:inline-flex;align-items:center;justify-content:center}
+.rowflex .badge{align-self:center}.rowflex>*{flex:1}.rowflex>button{flex:none}
 label.fl{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 0 6px}
 textarea{min-height:110px;resize:vertical;line-height:1.55}
 .promptbox{background:var(--soft);border-radius:12px;padding:13px;font-size:13px;line-height:1.6;white-space:pre-wrap;max-height:180px;overflow:auto}
 .swipewrap{position:relative;overflow:hidden;border-radius:14px;margin:10px 0}
+.swipewrap.deckswipe{margin:6px 0;border-radius:12px}
 .swipewrap>.swipedel{position:absolute;top:0;right:0;bottom:0;width:102px;border:0;border-radius:0;background:var(--red);color:#fff;font-weight:800;font-size:15px;padding:0 0 0 14px;visibility:hidden;transition:font-size .15s ease}
 .swipewrap.showdel>.swipedel{visibility:visible}
 .swipewrap.full>.swipedel{font-size:17px}
@@ -206,7 +216,8 @@ textarea{min-height:110px;resize:vertical;line-height:1.55}
 .swipehint{color:var(--mut);font-size:12px;margin:2px 0 8px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}button:active{transform:none}}
 #authbar{max-width:768px;margin:auto;padding:14px 16px 0;display:flex;justify-content:flex-end;align-items:center;gap:8px}
-#authbar .who{font-size:12.5px;color:var(--mut);font-weight:600}
+#authbar .who{font-size:12.5px;color:var(--mut);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#authbar button{flex:none}
 #authbar button{padding:7px 14px;font-size:13px}
 #mypanel{position:fixed;inset:0;z-index:60;pointer-events:none}
 #mypanel .dim{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .3s}
@@ -1080,7 +1091,7 @@ function vDeck(){if(studyDeck)return vStudy();
    <div class="deckstats"><span style="color:var(--blue)">새 ${wc.nw}</span><span style="color:var(--red)">학습 ${wc.learn}</span><span style="color:var(--green)">복습 ${wc.rev}</span><span class="mut">전체 ${wc.total}</span></div>
    ${deckBar(wc)}</div>
    <div class="deckside"><button class="dark studybtn" style="background:var(--weak-btn);border-color:var(--weak-btn);color:#fff;${wc.total?'':'opacity:.4'}" ${wc.total?'':'disabled'} onclick="openWeakDeck('${wd.id}')">공부하기</button>
-   <div class="deckmini"><button class="small" style="color:var(--weak-mini)" onclick="deckId='${wd.id}';render()">덱 관리</button></div></div></div></div>`};
+   <div class="deckmini"><span style="flex:1"></span><button class="small" style="color:var(--weak-mini)" onclick="deckId='${wd.id}';render()">덱 관리</button></div></div></div></div>`};
   h+=chunks.length?chunks.map(weakCard).join(''):weakCard({id:'__weak__',name:'약점 덱',cards:[]})}
  if(!decks.length)h+='<div class="card mut">아직 덱이 없어요.</div>';
  const deckNum=d=>parseInt(String(d.name).match(/(\d+)$/)?.[1]||0);
@@ -1091,7 +1102,7 @@ function vDeck(){if(studyDeck)return vStudy();
   <div class="deckstats"><span style="color:var(--blue)">새 ${c.nw}</span><span style="color:var(--red)">학습 ${c.learn}</span><span style="color:var(--green)">복습 ${c.rev}</span><span class="mut">전체 ${c.total}</span></div>
   ${deckBar(c)}</div>
   <div class="deckside"><button class="dark studybtn" onclick="openDeck('${d.id}')">공부하기</button>
-  <div class="deckmini"><button class="small" onclick="shareDeck('${d.id}')">공유</button><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div></div></div>`,`deleteDeck('${d.id}')`)};
+  <div class="deckmini"><button class="small" onclick="shareDeck('${d.id}')">공유</button><button class="small" onclick="deckId='${d.id}';render()">덱 관리</button></div></div></div></div>`,`deleteDeck('${d.id}')`,'deckswipe')};
  /* 같은 분야 덱(예: 깔센토익-명사-어휘-1, -2...)은 분야 헤더를 누르면 아래로 펼쳐지는 접이식 그룹으로 묶음 */
  const groupOf=n=>{const m=String(n).match(/^깔센토익[-\s](.+?)[-\s]어휘[-\s]\d+$/);if(m)return m[1]+' 어휘';
   const m2=String(n).match(/^(.*\S)[-\s]\d+$/);return m2?m2[1].replace(/-/g,' '):null};
@@ -1148,7 +1159,7 @@ function vDeckDetail(){if(String(deckId).startsWith('__weak__'))return vWeakDeta
  const d=decks.find(x=>x.id===deckId);if(!d){deckId=null;return vDeck()}
  const c=deckCounts(d);
  return `<button onclick="deckId=null;render()">← 덱 목록</button>
- <div class="sethead" style="margin-top:14px"><h1 style="margin:0">${esc(d.name)}</h1>
+ <div class="sethead" style="margin-top:14px;align-items:center"><h1 style="margin:0">${esc(d.name)}</h1>
  <button class="small" onclick="renameDeck('${d.id}')">이름 바꾸기</button></div><div class="rule" style="margin-top:10px"></div>
  <div class="stats"><div class="stat"><b>${c.total}</b><span>전체</span></div>
  <div class="stat"><b style="color:var(--blue)">${c.nw}</b><span>새 카드</span></div>
@@ -1166,7 +1177,7 @@ function vDeckDetail(){if(String(deckId).startsWith('__weak__'))return vWeakDeta
  <div id="cardlist">${d.cards.map(cardRow).join('')||'<div class="card mut">카드가 없어요.</div>'}</div>`}
 function vWeakDetail(chunkId){const wd=weakDeckObj(chunkId),list=wd.items||[],c=deckCounts(wd);
  let h=`<button onclick="deckId=null;render()">← 덱 목록</button>
- <div class="sethead" style="margin-top:14px"><h1 style="margin:0">${esc(wd.name)}</h1><span class="badge">${c.total}장</span></div>
+ <div class="sethead" style="margin-top:14px;align-items:center"><h1 style="margin:0">${esc(wd.name)}</h1><span class="badge">${c.total}장</span></div>
  <div class="rule" style="margin-top:10px"></div>
  <div class="mut" style="margin-bottom:12px">Again·Hard를 누른 단어와 별표(★) 누른 뜻이 파트별로 모여요. 30장이 넘으면 새 칸이 생겨요. 외웠으면 직접 빼주세요.</div>
  ${deckBar(c)}
@@ -1203,15 +1214,15 @@ const fmtMin=m=>{m=Number(m)>0?Number(m):30;return m<60?m+'m':m<1440?(m/60)+'h':
 function deckDisplayName(d){if(!d)return'';const m=String(d.name).match(/^깔센토익[-\s](.+?)[-\s]어휘[-\s](\d+)$/);if(m)return `${m[1]} 어휘 ${m[2]}`;return String(d.name).replace(/^깔센토익[-\s]/,'').replace(/-/g,' ')}
 function weakSourceName(card){const hit=decks.find(d=>d.cards.some(c=>c===card||c.id===card.id));return hit?deckDisplayName(hit):''}
 function vStudy(){const d=studyDeck,c=deckCounts(d);
- let h=`<div class="sethead"><button onclick="studyDeck=null;studyQueue=[];render()">← 덱 목록</button>
- <b>${esc(d.name)}</b><span style="font-size:13px;font-weight:700">
+ let h=`<div class="sethead studyhead"><button onclick="studyDeck=null;studyQueue=[];render()">← 덱 목록</button>
+ <b>${esc(d.name)}</b><span class="studycounts" style="font-size:13px;font-weight:700">
  <span style="color:var(--blue)">${c.nw}</span> · <span style="color:var(--red)">${c.learn}</span> · <span style="color:var(--green)">${c.rev}</span></span></div>
  ${deckBar(c,true)}`;
  if(!studyCard)return h+`<div class="empty" style="margin-top:20px"><div class="ic">🎉</div>
   <b>지금 볼 카드가 없어요</b><div class="mut">복습 시간이 되면 다시 나타나요.</div>
   <button class="dark bigbtn" style="margin-top:16px" onclick="studyDeck=null;studyQueue=[];render()">덱 목록으로</button></div>`;
  const card=studyCard,src=isWeakDeck(d)?weakSourceName(card):'';
- const starBtn=`<button aria-label="별표" title="별표 누르면 약점 덱에 들어가요" style="position:absolute;top:48px;right:14px;z-index:2;border:none;background:none;box-shadow:none;font-size:25px;line-height:1;padding:4px;color:${hasStar(card)?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleCardStar('${card.id}')">${hasStar(card)?'★':'☆'}</button>`;
+ const starBtn=`<button aria-label="별표" title="별표 누르면 약점 덱에 들어가요" style="position:absolute;top:${src?'48px':'12px'};right:14px;z-index:2;border:none;background:none;box-shadow:none;font-size:25px;line-height:1;padding:4px;color:${hasStar(card)?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleCardStar('${card.id}')">${hasStar(card)?'★':'☆'}</button>`;
  h+=`<div class="flashwrap"><div class="flash ${flipped?'flip':''}" onclick="flipCard()">
   <div class="face"><span class="badge" style="position:absolute;top:16px;left:16px">${card.seen?'복습':'새 카드'}</span>${!flipped&&src?`<span class="badge" style="position:absolute;top:16px;right:16px;background:var(--weak-soft);color:var(--weak-title)">${esc(src)}</span>`:''}${flipped?'':starBtn}
    <div class="word">${card.front.includes('\n')?`<span class="cat">${esc(card.front.split('\n')[0])}</span>${esc(card.front.split('\n').slice(1).join('\n'))}`:esc(card.front)}</div><div class="hint">탭해서 뒤집기</div></div>
