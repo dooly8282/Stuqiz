@@ -980,8 +980,11 @@ function vDeck(){if(studyDeck)return vStudy();
  <div class="rowflex"><input type="text" id="deck-name" placeholder="새 덱 이름">
  <button onclick="createDeck()">덱 만들기</button></div>`;
  if(!decks.length)h+='<div class="card mut">아직 덱이 없어요.</div>';
- const deckCard=d=>{const c=deckCounts(d);
-  return swipeWrap(`<div class="card"><div class="sethead"><b>${esc(d.name)}</b><span class="badge">${c.total}장</span></div>
+ const deckNum=d=>parseInt(String(d.name).match(/(\d+)$/)?.[1]||0);
+ const deckMastered=d=>{const c=deckCounts(d);return c.total>0&&c.rev===c.total};
+ const deckLabel=(d,g)=>g?`${g} ${deckNum(d)}`:String(d.name).replace(/^깔센토익[-\s]/,'').replace(/-/g,' ');
+ const deckCard=(d,g)=>{const c=deckCounts(d),mastered=c.total>0&&c.rev===c.total;
+  return swipeWrap(`<div class="card"><div class="sethead"><b>${esc(deckLabel(d,g))}</b><span>${mastered?'<span class="badge" style="background:var(--green);color:#fff">완료</span> ':''}<span class="badge">${c.total}장</span></span></div>
   <div class="deckstats"><span style="color:var(--blue)">새 ${c.nw}</span>
   <span style="color:var(--red)">학습 ${c.learn}</span>
   <span style="color:var(--green)">복습 ${c.rev}</span><span class="mut">전체 ${c.total}</span></div>
@@ -997,13 +1000,14 @@ function vDeck(){if(studyDeck)return vStudy();
   const g=groupOf(d.name),members=g?groups.get(g):null;
   if(members&&members.length>1){
    members.forEach(x=>rendered.add(x.id));
-   const sorted=[...members].sort((a,b)=>(parseInt(String(a.name).match(/(\d+)$/)?.[1]||0)-parseInt(String(b.name).match(/(\d+)$/)?.[1]||0)));
+   /* 완벽 마스터(모든 카드 복습/초록) 덱은 그룹 맨 밑으로, 나머지는 번호순 */
+   const sorted=[...members].sort((a,b)=>((deckMastered(a)?1:0)-(deckMastered(b)?1:0))||(deckNum(a)-deckNum(b)));
    const total=sorted.reduce((t,x)=>t+x.cards.length,0),open=openDeckGroups.has(g);
    const gc=sorted.reduce((a,x)=>{const c=deckCounts(x);a.nw+=c.nw;a.learn+=c.learn;a.rev+=c.rev;a.total+=c.total;return a},{nw:0,learn:0,rev:0,total:0});
    h+=`<div class="card" style="cursor:pointer" onclick="toggleDeckGroup('${esc(g)}')"><div class="sethead"><b>${esc(g)}</b><span class="badge">${sorted.length}개 덱 · ${total}장</span></div>
    ${deckBar(gc)}
    <div class="mut" style="margin-top:6px">${open?'▲ 접기':'▼ 눌러서 덱 목록 펼치기'}</div></div>`;
-   if(open)h+=`<div style="margin-left:14px;border-left:3px solid var(--line);padding-left:10px">${sorted.map(deckCard).join('')}</div>`;
+   if(open)h+=`<div style="margin-left:14px;border-left:3px solid var(--line);padding-left:10px">${sorted.map(x=>deckCard(x,g)).join('')}</div>`;
   }else{rendered.add(d.id);h+=deckCard(d)}});
  return h}
 function toggleDeckGroup(g){if(openDeckGroups.has(g))openDeckGroups.delete(g);else openDeckGroups.add(g);render()}
