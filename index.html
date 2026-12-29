@@ -176,7 +176,7 @@ table.cmp td,table.cmp th{border:1px solid var(--line);padding:7px 9px;text-alig
 .meaningblock{width:100%}
 .meaningblock+.meaningblock{margin-top:30px}
 .meanline{display:flex;align-items:center;justify-content:center;gap:10px}
-.meanstar{border:none;background:none;box-shadow:none;font-size:26px;line-height:1;padding:2px 4px;flex:none}
+.meanstar{border:none;background:none;box-shadow:none;font-size:21px;line-height:1;padding:2px 4px;flex:none}
 .meanex{color:var(--mut);font-size:14px;line-height:1.7;margin-top:10px;white-space:pre-line}
 .face.back{justify-content:flex-start;overflow-y:auto}
 .grades{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -1211,7 +1211,7 @@ function vStudy(){const d=studyDeck,c=deckCounts(d);
   <b>지금 볼 카드가 없어요</b><div class="mut">복습 시간이 되면 다시 나타나요.</div>
   <button class="dark bigbtn" style="margin-top:16px" onclick="studyDeck=null;studyQueue=[];render()">덱 목록으로</button></div>`;
  const card=studyCard,src=isWeakDeck(d)?weakSourceName(card):'';
- const starBtn=`<button aria-label="별표" title="별표 누르면 약점 덱에 들어가요" style="position:absolute;top:48px;right:14px;z-index:2;border:none;background:none;box-shadow:none;font-size:30px;line-height:1;padding:4px;color:${hasStar(card)?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleCardStar('${card.id}')">${hasStar(card)?'★':'☆'}</button>`;
+ const starBtn=`<button aria-label="별표" title="별표 누르면 약점 덱에 들어가요" style="position:absolute;top:48px;right:14px;z-index:2;border:none;background:none;box-shadow:none;font-size:25px;line-height:1;padding:4px;color:${hasStar(card)?'var(--weak-title)':'var(--mut)'}" onclick="event.stopPropagation();toggleCardStar('${card.id}')">${hasStar(card)?'★':'☆'}</button>`;
  h+=`<div class="flashwrap"><div class="flash ${flipped?'flip':''}" onclick="flipCard()">
   <div class="face"><span class="badge" style="position:absolute;top:16px;left:16px">${card.seen?'복습':'새 카드'}</span>${!flipped&&src?`<span class="badge" style="position:absolute;top:16px;right:16px;background:var(--weak-soft);color:var(--weak-title)">${esc(src)}</span>`:''}${flipped?'':starBtn}
    <div class="word">${card.front.includes('\n')?`<span class="cat">${esc(card.front.split('\n')[0])}</span>${esc(card.front.split('\n').slice(1).join('\n'))}`:esc(card.front)}</div><div class="hint">탭해서 뒤집기</div></div>
